@@ -10,11 +10,11 @@ public class BugTrackEndpointTests
     {
         var (url, key) = BugTrackEndpoint.Resolve(new BugTrackOptions
         {
-            Url = "http://127.0.0.1:8080",
+            Url = "https://appradar.colanapps.in",
             Key = "btk_pre_secret",
         });
 
-        Assert.Equal("http://127.0.0.1:8080/api/v1/ingest", url);
+        Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", url);
         Assert.Equal("btk_pre_secret", key);
     }
 
@@ -39,7 +39,7 @@ public class BugTrackEndpointTests
             Key = "ignored-when-dsn-has-a-user",
         });
 
-        Assert.Equal("http://127.0.0.1:8080/api/v1/ingest", url);
+        Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", url);
         Assert.Equal("btk_pre_secret", key);
     }
 

@@ -8,7 +8,7 @@ This folder is its own project. It is not part of the frontend or the Go API rep
 
 - .NET 8 SDK
 - An ASP.NET Core app on .NET 8
-- A running AppRadar / BugTrack API (default `http://127.0.0.1:8080`)
+- A running AppRadar / BugTrack API (default `https://appradar.colanapps.in`)
 - A project API key from the dashboard (the full `btk_<prefix>_<secret>` value)
 
 ## Install
@@ -41,7 +41,7 @@ Set the ingest URL and the full project API key. A `BugTrack` configuration valu
 
 ```env
 BUGTRACK_ENABLED=true
-BUGTRACK_URL=http://127.0.0.1:8080/api/v1/ingest
+BUGTRACK_URL=https://appradar.colanapps.in/api/v1/ingest
 BUGTRACK_KEY=btk_<prefix>_<secret>
 BUGTRACK_ENVIRONMENT=production
 ```
@@ -52,7 +52,7 @@ Or in `appsettings.json`:
 {
   "BugTrack": {
     "Enabled": true,
-    "Url": "http://127.0.0.1:8080/api/v1/ingest",
+    "Url": "https://appradar.colanapps.in/api/v1/ingest",
     "Key": "btk_<prefix>_<secret>",
     "Environment": "production"
   }
@@ -67,7 +67,7 @@ BUGTRACK_DSN=http://btk_<prefix>_<secret>@127.0.0.1:8080/1
 
 Do not commit the API key. The key prefix alone is not a credential.
 
-A host without `/api/` gets `/api/v1/ingest` appended. An empty URL uses `http://127.0.0.1:8080/api/v1/ingest`.
+A host without `/api/` gets `/api/v1/ingest` appended. An empty URL uses `https://appradar.colanapps.in/api/v1/ingest`.
 
 ## What is sent
 
@@ -101,7 +101,7 @@ From this folder, with the API already running:
 
 ```bash
 $env:BUGTRACK_KEY="btk_<prefix>_<secret>"
-$env:BUGTRACK_URL="http://127.0.0.1:8080/api/v1/ingest"
+$env:BUGTRACK_URL="https://appradar.colanapps.in/api/v1/ingest"
 dotnet run --project samples/SampleWeb
 ```
 

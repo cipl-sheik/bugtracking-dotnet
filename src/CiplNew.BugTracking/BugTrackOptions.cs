@@ -13,7 +13,7 @@ public sealed class BugTrackOptions
 
     /// <summary>
     /// Ingest URL. A host without <c>/api/</c> gets <c>/api/v1/ingest</c> appended.
-    /// Empty uses <c>http://127.0.0.1:8080/api/v1/ingest</c>.
+    /// Empty uses <c>https://appradar.colanapps.in/api/v1/ingest</c>.
     /// </summary>
     public string? Url { get; set; }
 

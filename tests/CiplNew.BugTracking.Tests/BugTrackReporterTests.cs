@@ -38,7 +38,7 @@ public class BugTrackReporterTests
         reporter.Report(thrown, context);
 
         Assert.Single(handler.Bodies);
-        Assert.Equal("http://127.0.0.1:8080/api/v1/ingest", handler.Uris[0].ToString());
+        Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", handler.Uris[0].ToString());
         Assert.Equal("btk_pre_secret", handler.Headers[0]["X-BugTrack-Key"]);
         Assert.Equal("Bearer btk_pre_secret", handler.Headers[0]["Authorization"]);
 
@@ -186,7 +186,7 @@ public class BugTrackReporterTests
     private static BugTrackOptions Options(bool enabled = true) => new()
     {
         Enabled = enabled,
-        Url = "http://127.0.0.1:8080/api/v1/ingest",
+        Url = "https://appradar.colanapps.in/api/v1/ingest",
         Key = "btk_pre_secret",
         Environment = "staging",
     };

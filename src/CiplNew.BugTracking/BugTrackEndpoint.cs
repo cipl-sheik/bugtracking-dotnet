@@ -2,7 +2,7 @@ namespace CiplNew.BugTracking;
 
 internal static class BugTrackEndpoint
 {
-    public const string DefaultUrl = "http://127.0.0.1:8080/api/v1/ingest";
+    public const string DefaultUrl = "https://appradar.colanapps.in/api/v1/ingest";
 
     public static (string Url, string Key) Resolve(BugTrackOptions options)
     {
