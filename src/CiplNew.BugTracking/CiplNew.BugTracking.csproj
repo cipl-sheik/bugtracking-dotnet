@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CiplNew.BugTracking</RootNamespace>
+    <AssemblyName>CiplNew.BugTracking</AssemblyName>
+    <Version>1.0.0</Version>
+    <PackageId>CiplNew.BugTracking</PackageId>
+    <Authors>ajithkumar.a</Authors>
+    <Company>CIPL</Company>
+    <Description>Report ASP.NET Core exceptions to the AppRadar ingest API.</Description>
+    <PackageTags>bugtrack;appradar;error-tracking;aspnetcore;dotnet</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/cipl-sheik/bugtrack-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CiplNew.BugTracking.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
