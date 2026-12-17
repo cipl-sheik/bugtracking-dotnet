@@ -8,11 +8,11 @@ public class BugTrackEndpointTests
     [Fact]
     public void Resolve_appends_ingest_path()
     {
-        var (url, key) = BugTrackEndpoint.Resolve(new BugTrackOptions
+        var url = BugTrackEndpoint.Resolve(new BugTrackOptions
         {
             Url = "https://appradar.colanapps.in",
             Key = "btk_pre_secret",
-        });
+        }, out var key);
 
         Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", url);
         Assert.Equal("btk_pre_secret", key);
@@ -21,11 +21,11 @@ public class BugTrackEndpointTests
     [Fact]
     public void Resolve_keeps_a_full_ingest_url()
     {
-        var (url, _) = BugTrackEndpoint.Resolve(new BugTrackOptions
+        var url = BugTrackEndpoint.Resolve(new BugTrackOptions
         {
             Url = "https://appradar.example/api/v1/ingest",
             Key = "btk_pre_secret",
-        });
+        }, out _);
 
         Assert.Equal("https://appradar.example/api/v1/ingest", url);
     }
@@ -33,20 +33,20 @@ public class BugTrackEndpointTests
     [Fact]
     public void Resolve_uses_the_dsn_user_as_the_key()
     {
-        var (url, key) = BugTrackEndpoint.Resolve(new BugTrackOptions
+        var url = BugTrackEndpoint.Resolve(new BugTrackOptions
         {
             Dsn = "http://btk_pre_secret@127.0.0.1:8080/1",
             Key = "ignored-when-dsn-has-a-user",
-        });
+        }, out var key);
 
-        Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", url);
+        Assert.Equal("http://127.0.0.1:8080/api/v1/ingest", url);
         Assert.Equal("btk_pre_secret", key);
     }
 
     [Fact]
     public void Resolve_defaults_the_url_when_nothing_is_set()
     {
-        var (url, key) = BugTrackEndpoint.Resolve(new BugTrackOptions());
+        var url = BugTrackEndpoint.Resolve(new BugTrackOptions(), out var key);
 
         Assert.Equal(BugTrackEndpoint.DefaultUrl, url);
         Assert.Equal("", key);

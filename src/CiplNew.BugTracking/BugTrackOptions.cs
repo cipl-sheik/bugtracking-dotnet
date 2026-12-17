@@ -1,12 +1,10 @@
-using Microsoft.Extensions.Configuration;
-
 namespace CiplNew.BugTracking;
 
 /// <summary>
 /// Where and whether to send exceptions. Values come from the <c>BugTrack</c> configuration
 /// section or the <c>BUGTRACK_*</c> environment variables.
 /// </summary>
-public sealed class BugTrackOptions
+public sealed partial class BugTrackOptions
 {
     /// <summary>When false, exceptions are handled by the app and nothing is sent.</summary>
     public bool Enabled { get; set; } = true;
@@ -37,56 +35,48 @@ public sealed class BugTrackOptions
     /// <summary>Exception full names or short names that should not be reported.</summary>
     public List<string> Ignore { get; set; } = new();
 
-    /// <summary>
-    /// Copies <c>BugTrack:*</c> and <c>BUGTRACK_*</c> values onto <paramref name="options"/>.
-    /// A set <c>BugTrack</c> value wins over the matching environment variable.
-    /// </summary>
-    public static void Apply(BugTrackOptions options, IConfiguration configuration)
+    internal void ApplyValues(
+        Func<string, string?> setting,
+        Func<string, string?> variable,
+        IEnumerable<string?> ignore,
+        string? defaultEnvironment = null)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        var section = configuration.GetSection("BugTrack");
-
-        var enabled = First(section["Enabled"], configuration["BUGTRACK_ENABLED"]);
+        var enabled = First(setting("Enabled"), variable("BUGTRACK_ENABLED"));
         if (enabled != null)
-            options.Enabled = !IsFalse(enabled);
+            Enabled = !IsFalse(enabled);
 
-        var url = First(section["Url"], configuration["BUGTRACK_URL"]);
+        var url = First(setting("Url"), variable("BUGTRACK_URL"));
         if (url != null)
-            options.Url = url;
+            Url = url;
 
-        var key = First(section["Key"], configuration["BUGTRACK_KEY"]);
+        var key = First(setting("Key"), variable("BUGTRACK_KEY"));
         if (key != null)
-            options.Key = key;
+            Key = key;
 
-        var dsn = First(section["Dsn"], configuration["BUGTRACK_DSN"]);
+        var dsn = First(setting("Dsn"), variable("BUGTRACK_DSN"));
         if (dsn != null)
-            options.Dsn = dsn;
+            Dsn = dsn;
 
-        var environment = First(
-            section["Environment"],
-            configuration["BUGTRACK_ENVIRONMENT"],
-            configuration["ASPNETCORE_ENVIRONMENT"]);
+        var environment = First(setting("Environment"), variable("BUGTRACK_ENVIRONMENT"), defaultEnvironment);
         if (environment != null)
-            options.Environment = environment;
+            Environment = environment;
 
-        var release = First(section["Release"], configuration["BUGTRACK_RELEASE"]);
+        var release = First(setting("Release"), variable("BUGTRACK_RELEASE"));
         if (release != null)
-            options.Release = release;
+            Release = release;
 
-        var timeout = First(section["TimeoutMs"], configuration["BUGTRACK_TIMEOUT_MS"]);
+        var timeout = First(setting("TimeoutMs"), variable("BUGTRACK_TIMEOUT_MS"));
         if (timeout != null && int.TryParse(timeout, out var ms) && ms > 0)
-            options.TimeoutMs = ms;
+            TimeoutMs = ms;
 
-        foreach (var child in section.GetSection("Ignore").GetChildren())
+        foreach (var value in ignore)
         {
-            if (string.IsNullOrWhiteSpace(child.Value))
+            if (value is null || string.IsNullOrWhiteSpace(value))
                 continue;
 
-            var name = child.Value.Trim();
-            if (!options.Ignore.Contains(name, StringComparer.Ordinal))
-                options.Ignore.Add(name);
+            var name = value.Trim();
+            if (!Ignore.Contains(name, StringComparer.Ordinal))
+                Ignore.Add(name);
         }
     }
 
@@ -94,7 +84,7 @@ public sealed class BugTrackOptions
     {
         foreach (var value in values)
         {
-            if (!string.IsNullOrWhiteSpace(value))
+            if (value != null && !string.IsNullOrWhiteSpace(value))
                 return value.Trim();
         }
 

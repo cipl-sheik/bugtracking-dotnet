@@ -4,10 +4,10 @@ internal static class BugTrackEndpoint
 {
     public const string DefaultUrl = "https://appradar.colanapps.in/api/v1/ingest";
 
-    public static (string Url, string Key) Resolve(BugTrackOptions options)
+    public static string Resolve(BugTrackOptions options, out string key)
     {
         var url = (options.Url ?? "").Trim().TrimEnd('/');
-        var key = (options.Key ?? "").Trim();
+        key = (options.Key ?? "").Trim();
         var dsn = (options.Dsn ?? "").Trim();
 
         if (dsn.Length > 0 && Uri.TryCreate(dsn, UriKind.Absolute, out var uri))
@@ -17,7 +17,7 @@ internal static class BugTrackEndpoint
                 var user = uri.UserInfo;
                 var colon = user.IndexOf(':');
                 if (colon >= 0)
-                    user = user[..colon];
+                    user = user.Substring(0, colon);
 
                 if (user.Length > 0)
                     key = Uri.UnescapeDataString(user);
@@ -35,6 +35,6 @@ internal static class BugTrackEndpoint
         else if (url.IndexOf("/api/", StringComparison.OrdinalIgnoreCase) < 0)
             url += "/api/v1/ingest";
 
-        return (url, key);
+        return url;
     }
 }

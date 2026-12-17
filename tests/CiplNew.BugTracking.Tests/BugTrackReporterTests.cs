@@ -49,7 +49,8 @@ public class BugTrackReporterTests
         Assert.Equal("error", root.GetProperty("level").GetString());
         Assert.Equal("staging", root.GetProperty("environment").GetString());
         Assert.Equal("bugtrack-dotnet", root.GetProperty("sdk").GetProperty("name").GetString());
-        Assert.Equal("1.0.0", root.GetProperty("sdk").GetProperty("version").GetString());
+        Assert.Equal(typeof(BugTrack).Assembly.GetName().Version!.ToString(3),
+            root.GetProperty("sdk").GetProperty("version").GetString());
         Assert.Equal("System.InvalidOperationException", root.GetProperty("exception").GetProperty("type").GetString());
         Assert.Equal("payment gateway timeout", root.GetProperty("exception").GetProperty("message").GetString());
         Assert.Equal("POST /pay", root.GetProperty("transaction").GetString());

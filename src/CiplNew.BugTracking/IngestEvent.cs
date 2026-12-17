@@ -1,168 +1,177 @@
-using System.Text.Json.Serialization;
+using System.Runtime.Serialization;
 
 namespace CiplNew.BugTracking;
 
+[DataContract]
 internal sealed class IngestEvent
 {
-    [JsonPropertyName("event_id")]
+    [DataMember(Name = "event_id", EmitDefaultValue = false)]
     public string? EventId { get; set; }
 
-    [JsonPropertyName("level")]
+    [DataMember(Name = "level", EmitDefaultValue = false)]
     public string? Level { get; set; }
 
-    [JsonPropertyName("environment")]
+    [DataMember(Name = "environment", EmitDefaultValue = false)]
     public string? Environment { get; set; }
 
-    [JsonPropertyName("platform")]
+    [DataMember(Name = "platform", EmitDefaultValue = false)]
     public string? Platform { get; set; }
 
-    [JsonPropertyName("framework")]
+    [DataMember(Name = "framework", EmitDefaultValue = false)]
     public string? Framework { get; set; }
 
-    [JsonPropertyName("release")]
+    [DataMember(Name = "release", EmitDefaultValue = false)]
     public string? Release { get; set; }
 
-    [JsonPropertyName("culprit")]
+    [DataMember(Name = "culprit", EmitDefaultValue = false)]
     public string? Culprit { get; set; }
 
-    [JsonPropertyName("timestamp")]
+    [DataMember(Name = "timestamp", EmitDefaultValue = false)]
     public string? Timestamp { get; set; }
 
-    [JsonPropertyName("transaction")]
+    [DataMember(Name = "transaction", EmitDefaultValue = false)]
     public string? Transaction { get; set; }
 
-    [JsonPropertyName("server_name")]
+    [DataMember(Name = "server_name", EmitDefaultValue = false)]
     public string? ServerName { get; set; }
 
-    [JsonPropertyName("exception")]
+    [DataMember(Name = "exception", EmitDefaultValue = false)]
     public IngestException? Exception { get; set; }
 
-    [JsonPropertyName("stacktrace")]
+    [DataMember(Name = "stacktrace", EmitDefaultValue = false)]
     public List<IngestFrame>? Stacktrace { get; set; }
 
-    [JsonPropertyName("request")]
+    [DataMember(Name = "request", EmitDefaultValue = false)]
     public IngestRequest? Request { get; set; }
 
-    [JsonPropertyName("user")]
+    [DataMember(Name = "user", EmitDefaultValue = false)]
     public IngestUser? User { get; set; }
 
-    [JsonPropertyName("runtime")]
+    [DataMember(Name = "runtime", EmitDefaultValue = false)]
     public IngestRuntime? Runtime { get; set; }
 
-    [JsonPropertyName("extra")]
+    [DataMember(Name = "extra", EmitDefaultValue = false)]
     public IngestExtra? Extra { get; set; }
 
-    [JsonPropertyName("sdk")]
+    [DataMember(Name = "sdk", EmitDefaultValue = false)]
     public IngestSdk? Sdk { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestException
 {
-    [JsonPropertyName("type")]
+    [DataMember(Name = "type", EmitDefaultValue = false)]
     public string? Type { get; set; }
 
-    [JsonPropertyName("message")]
+    [DataMember(Name = "message", EmitDefaultValue = false)]
     public string? Message { get; set; }
 
-    [JsonPropertyName("file")]
+    [DataMember(Name = "file", EmitDefaultValue = false)]
     public string? File { get; set; }
 
-    [JsonPropertyName("line")]
+    [DataMember(Name = "line", EmitDefaultValue = false)]
     public int? Line { get; set; }
 
-    [JsonPropertyName("function")]
+    [DataMember(Name = "function", EmitDefaultValue = false)]
     public string? Function { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestFrame
 {
-    [JsonPropertyName("filename")]
+    [DataMember(Name = "filename", EmitDefaultValue = false)]
     public string? Filename { get; set; }
 
-    [JsonPropertyName("function")]
+    [DataMember(Name = "function", EmitDefaultValue = false)]
     public string? Function { get; set; }
 
-    [JsonPropertyName("class")]
+    [DataMember(Name = "class", EmitDefaultValue = false)]
     public string? ClassName { get; set; }
 
-    [JsonPropertyName("lineno")]
+    [DataMember(Name = "lineno")]
     public int LineNumber { get; set; }
 
-    [JsonPropertyName("in_app")]
+    [DataMember(Name = "in_app")]
     public bool InApp { get; set; }
 
-    [JsonPropertyName("context_line")]
+    [DataMember(Name = "context_line", EmitDefaultValue = false)]
     public string? ContextLine { get; set; }
 
-    [JsonPropertyName("pre_context")]
+    [DataMember(Name = "pre_context", EmitDefaultValue = false)]
     public string[]? PreContext { get; set; }
 
-    [JsonPropertyName("post_context")]
+    [DataMember(Name = "post_context", EmitDefaultValue = false)]
     public string[]? PostContext { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestRequest
 {
-    [JsonPropertyName("method")]
+    [DataMember(Name = "method", EmitDefaultValue = false)]
     public string? Method { get; set; }
 
-    [JsonPropertyName("url")]
+    [DataMember(Name = "url", EmitDefaultValue = false)]
     public string? Url { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestUser
 {
-    [JsonPropertyName("id")]
+    [DataMember(Name = "id", EmitDefaultValue = false)]
     public string? Id { get; set; }
 
-    [JsonPropertyName("email")]
+    [DataMember(Name = "email", EmitDefaultValue = false)]
     public string? Email { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestRuntime
 {
-    [JsonPropertyName("name")]
+    [DataMember(Name = "name", EmitDefaultValue = false)]
     public string? Name { get; set; }
 
-    [JsonPropertyName("version")]
+    [DataMember(Name = "version", EmitDefaultValue = false)]
     public string? Version { get; set; }
 
-    [JsonPropertyName("os_name")]
+    [DataMember(Name = "os_name", EmitDefaultValue = false)]
     public string? OsName { get; set; }
 
-    [JsonPropertyName("framework")]
+    [DataMember(Name = "framework", EmitDefaultValue = false)]
     public string? Framework { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestExtra
 {
-    [JsonPropertyName("error_file_details")]
+    [DataMember(Name = "error_file_details", EmitDefaultValue = false)]
     public IngestErrorFile? ErrorFileDetails { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestErrorFile
 {
-    [JsonPropertyName("error_file")]
+    [DataMember(Name = "error_file", EmitDefaultValue = false)]
     public string? ErrorFile { get; set; }
 
-    [JsonPropertyName("error_line")]
+    [DataMember(Name = "error_line")]
     public int ErrorLine { get; set; }
 
-    [JsonPropertyName("pre_context")]
+    [DataMember(Name = "pre_context", EmitDefaultValue = false)]
     public string[]? PreContext { get; set; }
 
-    [JsonPropertyName("context_line")]
+    [DataMember(Name = "context_line", EmitDefaultValue = false)]
     public string? ContextLine { get; set; }
 
-    [JsonPropertyName("post_context")]
+    [DataMember(Name = "post_context", EmitDefaultValue = false)]
     public string[]? PostContext { get; set; }
 }
 
+[DataContract]
 internal sealed class IngestSdk
 {
-    [JsonPropertyName("name")]
+    [DataMember(Name = "name", EmitDefaultValue = false)]
     public string? Name { get; set; }
 
-    [JsonPropertyName("version")]
+    [DataMember(Name = "version", EmitDefaultValue = false)]
     public string? Version { get; set; }
 }

@@ -1,9 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Security.Claims;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace CiplNew.BugTracking;
 
@@ -16,7 +12,7 @@ internal static class BugTrackPayloadBuilder
 
     public static IngestEvent Build(
         Exception exception,
-        HttpContext? httpContext,
+        RequestSnapshot? context,
         BugTrackOptions options,
         string? contentRoot)
     {
@@ -34,11 +30,11 @@ internal static class BugTrackPayloadBuilder
             Level = IsFatal(exception) ? "fatal" : "error",
             Environment = environment,
             Platform = "csharp",
-            Framework = "aspnetcore",
+            Framework = BugTrackHost.Framework,
             Release = BlankToNull(options.Release),
             Culprit = function,
             Timestamp = DateTime.UtcNow.ToString("o"),
-            Transaction = Transaction(httpContext),
+            Transaction = context?.Transaction,
             ServerName = Environment.MachineName,
             Exception = new IngestException
             {
@@ -49,14 +45,14 @@ internal static class BugTrackPayloadBuilder
                 Function = function,
             },
             Stacktrace = frames.Count > 0 ? frames : null,
-            Request = RequestOf(httpContext),
-            User = UserOf(httpContext),
+            Request = context?.Request,
+            User = context?.User,
             Runtime = new IngestRuntime
             {
-                Name = "dotnet",
+                Name = BugTrackHost.RuntimeName,
                 Version = Environment.Version.ToString(),
-                OsName = RuntimeInformation.OSDescription,
-                Framework = "ASP.NET Core",
+                OsName = BugTrackHost.OsName,
+                Framework = BugTrackHost.FrameworkName,
             },
             Extra = origin == null ? null : new IngestExtra
             {
@@ -91,7 +87,6 @@ internal static class BugTrackPayloadBuilder
             var file = frame.GetFileName() ?? "";
             var line = frame.GetFileLineNumber();
             var relative = Relative(file, contentRoot);
-            var snippet = SourceSnippet(file, line);
             var className = FormatClass(method);
 
             var dto = new IngestFrame
@@ -103,13 +98,7 @@ internal static class BugTrackPayloadBuilder
                 InApp = IsInApp(relative, className),
             };
 
-            if (snippet.Found)
-            {
-                dto.ContextLine = snippet.Line;
-                dto.PreContext = snippet.Pre;
-                dto.PostContext = snippet.Post;
-            }
-
+            AddSourceContext(dto, file, line);
             frames.Add(dto);
             if (frames.Count >= MaxFrames)
                 break;
@@ -143,8 +132,8 @@ internal static class BugTrackPayloadBuilder
             var nameEnd = typeName.IndexOf('>', nameStart);
             if (nameEnd > nameStart)
             {
-                var owner = typeName[..marker];
-                var original = typeName[nameStart..nameEnd];
+                var owner = typeName.Substring(0, marker);
+                var original = typeName.Substring(nameStart, nameEnd - nameStart);
                 return owner.Length == 0 ? original : owner + "." + original;
             }
         }
@@ -158,32 +147,32 @@ internal static class BugTrackPayloadBuilder
     private static string? FormatClass(MethodBase method)
     {
         var name = method.DeclaringType?.FullName;
-        if (string.IsNullOrEmpty(name))
+        if (name == null || name.Length == 0)
             return null;
 
         var marker = name.IndexOf("+<", StringComparison.Ordinal);
         if (marker > 0)
-            return name[..marker];
+            return name.Substring(0, marker);
 
         return name;
     }
 
     private static bool IsInApp(string? file, string? typeName)
     {
-        if (!string.IsNullOrEmpty(file))
+        if (file != null && file.Length > 0)
         {
             var path = file.Replace('\\', '/');
-            if (path.Contains("/.nuget/", StringComparison.OrdinalIgnoreCase))
+            if (path.IndexOf("/.nuget/", StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
-            if (path.Contains("/dotnet/shared/", StringComparison.OrdinalIgnoreCase))
+            if (path.IndexOf("/dotnet/shared/", StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
-            if (path.Contains("/Microsoft.NETCore.App/", StringComparison.OrdinalIgnoreCase))
+            if (path.IndexOf("/Microsoft.NETCore.App/", StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
 
             return true;
         }
 
-        if (string.IsNullOrEmpty(typeName))
+        if (typeName == null || typeName.Length == 0)
             return false;
 
         return !typeName.StartsWith("System.", StringComparison.Ordinal)
@@ -196,29 +185,29 @@ internal static class BugTrackPayloadBuilder
             return "";
 
         var normalized = file.Replace('\\', '/');
-        if (string.IsNullOrEmpty(contentRoot))
+        if (contentRoot == null || contentRoot.Length == 0)
             return normalized;
 
         var root = contentRoot.Replace('\\', '/').TrimEnd('/') + "/";
         if (normalized.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            return normalized[root.Length..];
+            return normalized.Substring(root.Length);
 
         return normalized;
     }
 
-    private static (string[] Pre, string Line, string[] Post, bool Found) SourceSnippet(string file, int line)
+    private static void AddSourceContext(IngestFrame frame, string file, int line)
     {
         if (file.Length == 0 || line < 1 || !File.Exists(file))
-            return (Array.Empty<string>(), "", Array.Empty<string>(), false);
+            return;
 
         try
         {
             if (new FileInfo(file).Length > MaxSourceBytes)
-                return (Array.Empty<string>(), "", Array.Empty<string>(), false);
+                return;
 
             var lines = File.ReadAllLines(file);
             if (line > lines.Length)
-                return (Array.Empty<string>(), "", Array.Empty<string>(), false);
+                return;
 
             var start = Math.Max(1, line - ContextLines);
             var end = Math.Min(lines.Length, line + ContextLines);
@@ -230,63 +219,16 @@ internal static class BugTrackPayloadBuilder
             for (var n = line + 1; n <= end; n++)
                 post[n - line - 1] = lines[n - 1];
 
-            return (pre, lines[line - 1], post, true);
+            frame.PreContext = pre;
+            frame.ContextLine = lines[line - 1];
+            frame.PostContext = post;
         }
         catch (IOException)
         {
-            return (Array.Empty<string>(), "", Array.Empty<string>(), false);
         }
         catch (UnauthorizedAccessException)
         {
-            return (Array.Empty<string>(), "", Array.Empty<string>(), false);
         }
-    }
-
-    private static string? Transaction(HttpContext? httpContext)
-    {
-        if (httpContext == null)
-            return null;
-
-        var method = httpContext.Request.Method.ToUpperInvariant();
-        if (httpContext.GetEndpoint() is RouteEndpoint route && !string.IsNullOrEmpty(route.RoutePattern.RawText))
-            return method + " /" + route.RoutePattern.RawText.TrimStart('/');
-
-        var path = (httpContext.Request.PathBase + httpContext.Request.Path).ToString().TrimStart('/');
-        return path.Length == 0 ? method : method + " /" + path;
-    }
-
-    private static IngestRequest? RequestOf(HttpContext? httpContext)
-    {
-        if (httpContext == null)
-            return null;
-
-        var request = httpContext.Request;
-        return new IngestRequest
-        {
-            Method = request.Method,
-            Url = $"{request.Scheme}://{request.Host}{request.PathBase}{request.Path}",
-        };
-    }
-
-    private static IngestUser? UserOf(HttpContext? httpContext)
-    {
-        var user = httpContext?.User;
-        if (user?.Identity?.IsAuthenticated != true)
-            return null;
-
-        var id = user.FindFirst(ClaimTypes.NameIdentifier)?.Value
-            ?? user.FindFirst("sub")?.Value;
-        var email = user.FindFirst(ClaimTypes.Email)?.Value
-            ?? user.FindFirst("email")?.Value;
-
-        if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(email))
-            return null;
-
-        return new IngestUser
-        {
-            Id = BlankToNull(id),
-            Email = BlankToNull(email),
-        };
     }
 
     private static string MessageOf(Exception exception)
@@ -295,12 +237,12 @@ internal static class BugTrackPayloadBuilder
         if (message.Length == 0)
             message = exception.GetType().FullName ?? exception.GetType().Name;
 
-        return message.Length <= MaxMessageLength ? message : message[..MaxMessageLength];
+        return message.Length <= MaxMessageLength ? message : message.Substring(0, MaxMessageLength);
     }
 
     private static bool IsFatal(Exception exception) =>
         exception is OutOfMemoryException or AccessViolationException or StackOverflowException;
 
     private static string? BlankToNull(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        value == null || string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

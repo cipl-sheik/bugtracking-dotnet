@@ -1,20 +1,19 @@
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization.Json;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+#if NETFRAMEWORK
+using System.Web;
+#else
 using Microsoft.AspNetCore.Http;
+#endif
 
 namespace CiplNew.BugTracking;
 
 /// <summary>Builds the ingest payload and POSTs it. Failures are swallowed.</summary>
 public sealed class BugTrackReporter
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     private static readonly object ReportedMarker = new();
 
     private readonly BugTrackOptions _options;
@@ -29,12 +28,12 @@ public sealed class BugTrackReporter
 
     internal BugTrackReporter(BugTrackOptions options, HttpMessageHandler handler)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(handler);
-        _options = options;
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        if (handler == null)
+            throw new ArgumentNullException(nameof(handler));
         _http = new HttpClient(handler, disposeHandler: false)
         {
-            Timeout = TimeSpan.FromMilliseconds(Math.Clamp(options.TimeoutMs, 100, 60_000)),
+            Timeout = TimeSpan.FromMilliseconds(Math.Min(60_000, Math.Max(100, options.TimeoutMs))),
         };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(BugTrack.SdkName, BugTrack.Version));
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -45,11 +44,12 @@ public sealed class BugTrackReporter
     /// <summary>Sends one event. Never throws.</summary>
     public void Report(Exception exception, HttpContext? httpContext = null)
     {
-        ArgumentNullException.ThrowIfNull(exception);
+        if (exception == null)
+            throw new ArgumentNullException(nameof(exception));
 
         try
         {
-            ReportCore(exception, httpContext);
+            ReportCore(BugTrackHost.Unwrap(exception), httpContext);
         }
         catch
         {
@@ -62,7 +62,7 @@ public sealed class BugTrackReporter
         if (!_options.Enabled || ShouldIgnore(exception, httpContext))
             return;
 
-        var (url, key) = BugTrackEndpoint.Resolve(_options);
+        var url = BugTrackEndpoint.Resolve(_options, out var key);
         if (key.Length == 0)
             return;
 
@@ -75,8 +75,10 @@ public sealed class BugTrackReporter
             return;
         }
 
-        var payload = BugTrackPayloadBuilder.Build(exception, httpContext, _options, _contentRoot);
-        var body = JsonSerializer.Serialize(payload, JsonOptions);
+        var payload = BugTrackPayloadBuilder.Build(exception, BugTrackHost.Snapshot(httpContext), _options, _contentRoot);
+        using var buffer = new MemoryStream();
+        new DataContractJsonSerializer(typeof(IngestEvent)).WriteObject(buffer, payload);
+        var body = Encoding.UTF8.GetString(buffer.ToArray());
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
@@ -85,12 +87,16 @@ public sealed class BugTrackReporter
         request.Headers.TryAddWithoutValidation("X-BugTrack-Key", key);
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
 
+#if NETFRAMEWORK
+        using var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+#else
         using var response = _http.Send(request, CancellationToken.None);
+#endif
     }
 
     private bool ShouldIgnore(Exception exception, HttpContext? httpContext)
     {
-        if (exception is OperationCanceledException && httpContext?.RequestAborted.IsCancellationRequested == true)
+        if (exception is OperationCanceledException && BugTrackHost.IsRequestAborted(httpContext))
             return true;
 
         var type = exception.GetType();
@@ -108,6 +114,9 @@ public sealed class BugTrackReporter
 
     private static bool IsClientHttpError(Exception exception)
     {
+        if (BugTrackHost.StatusCode(exception) is int statusCode)
+            return statusCode is > 0 and < 500;
+
         foreach (var propertyName in new[] { "StatusCode", "Status" })
         {
             var property = exception.GetType().GetProperty(propertyName);

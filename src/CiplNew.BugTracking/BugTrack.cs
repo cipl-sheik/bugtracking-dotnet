@@ -1,9 +1,9 @@
-using Microsoft.AspNetCore.Http;
+using System.Threading;
 
 namespace CiplNew.BugTracking;
 
 /// <summary>Manual reporting for exceptions caught by application code.</summary>
-public static class BugTrack
+public static partial class BugTrack
 {
     internal const string SdkName = "bugtrack-dotnet";
 
@@ -12,16 +12,5 @@ public static class BugTrack
     internal static string Version { get; } =
         typeof(BugTrack).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
-    internal static void Bind(BugTrackReporter reporter) => _reporter = reporter;
-
-    /// <summary>
-    /// Sends <paramref name="exception"/> when reporting is enabled.
-    /// The same exception instance is only sent once.
-    /// Does nothing until <c>AddBugTracking</c> and <c>UseBugTracking</c> have run.
-    /// </summary>
-    public static void Capture(Exception exception, HttpContext? httpContext = null)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        _reporter?.Report(exception, httpContext);
-    }
+    internal static void Bind(BugTrackReporter reporter) => Volatile.Write(ref _reporter, reporter);
 }
