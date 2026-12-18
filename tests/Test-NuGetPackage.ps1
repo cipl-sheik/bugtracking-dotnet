@@ -20,11 +20,25 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Package).Path)
     try {
         $library = 'CiplNew.BugTracking.dll'
-        $classic = $archive.GetEntry("lib/net462/$library")
-        $core = $archive.GetEntry("lib/net6.0/$library")
-        if ($null -eq $classic -or $null -eq $core) {
-            throw 'The package must contain both net462 and net6.0 libraries.'
+        $helper = 'CiplNew.BugTracking.AspNetCore.dll'
+        $required = @(
+            "lib/net45/$library",
+            "lib/netstandard2.0/$library",
+            'build/CiplNew.BugTracking.targets',
+            'buildTransitive/CiplNew.BugTracking.targets',
+            'build/CiplNew.BugTracking.lib.module.js',
+            'build/BugTrackWasmInitializer.cs',
+            "build/lib/netcoreapp2.1/$helper",
+            "build/lib/netcoreapp3.1/$helper",
+            "build/lib/net6.0/$helper"
+        )
+        foreach ($entry in $required) {
+            if ($null -eq $archive.GetEntry($entry)) {
+                throw "The package is missing $entry."
+            }
         }
+
+        $classic = $archive.GetEntry("lib/net45/$library")
 
         [IO.Compression.ZipFileExtensions]::ExtractToFile($classic, (Join-Path $bin.FullName $library), $true)
     }
@@ -36,7 +50,7 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "The Web Site could not compile with the classic NuGet assembly (exit $LASTEXITCODE)."
     }
-    Write-Output 'Both NuGet targets are present, and the classic Web Site precompiled with the packaged DLL.'
+    Write-Output 'NuGet package contains net45, netstandard2.0, and the ASP.NET Core helper assemblies. The classic Web Site precompiled with the packaged DLL.'
 }
 finally {
     Remove-Item -LiteralPath $work.FullName -Recurse -Force

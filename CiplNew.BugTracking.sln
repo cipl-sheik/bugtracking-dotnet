@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CiplNew.BugTracking", "src\CiplNew.BugTracking\CiplNew.BugTracking.csproj", "{8F4E2C1A-6B3D-4F9E-8A71-2C5D9E0B4A17}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CiplNew.BugTracking.AspNetCore", "src\CiplNew.BugTracking.AspNetCore\CiplNew.BugTracking.AspNetCore.csproj", "{C4A8E1B2-7D35-4F6A-9E12-8B0C5D6A4F31}"
+EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CiplNew.BugTracking.Tests", "tests\CiplNew.BugTracking.Tests\CiplNew.BugTracking.Tests.csproj", "{3B7A1D6E-9C42-4A8F-B5E1-7D0C3A6F8B24}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SampleWeb", "samples\SampleWeb\SampleWeb.csproj", "{5E2C8A90-1D47-4B6E-9F33-A8C1D5E7B062}"
@@ -20,6 +22,10 @@ Global
 		{8F4E2C1A-6B3D-4F9E-8A71-2C5D9E0B4A17}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8F4E2C1A-6B3D-4F9E-8A71-2C5D9E0B4A17}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8F4E2C1A-6B3D-4F9E-8A71-2C5D9E0B4A17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C4A8E1B2-7D35-4F6A-9E12-8B0C5D6A4F31}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C4A8E1B2-7D35-4F6A-9E12-8B0C5D6A4F31}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C4A8E1B2-7D35-4F6A-9E12-8B0C5D6A4F31}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C4A8E1B2-7D35-4F6A-9E12-8B0C5D6A4F31}.Release|Any CPU.Build.0 = Release|Any CPU
 		{3B7A1D6E-9C42-4A8F-B5E1-7D0C3A6F8B24}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{3B7A1D6E-9C42-4A8F-B5E1-7D0C3A6F8B24}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3B7A1D6E-9C42-4A8F-B5E1-7D0C3A6F8B24}.Release|Any CPU.ActiveCfg = Release|Any CPU

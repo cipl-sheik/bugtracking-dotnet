@@ -7,6 +7,11 @@ internal sealed class RequestSnapshot
     internal string? Transaction { get; set; }
     internal IngestRequest? Request { get; set; }
     internal IngestUser? User { get; set; }
+    internal string? Framework { get; set; }
+    internal string? FrameworkName { get; set; }
+    internal string? RuntimeName { get; set; }
+    internal string? OsName { get; set; }
+    internal bool RequestAborted { get; set; }
 
     internal static IngestUser? Identify(ClaimsPrincipal? user)
     {

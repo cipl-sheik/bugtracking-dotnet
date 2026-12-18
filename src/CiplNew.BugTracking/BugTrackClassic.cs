@@ -4,6 +4,8 @@ using System.Threading;
 using System.Web;
 using System.Web.Hosting;
 
+[assembly: PreApplicationStartMethod(typeof(CiplNew.BugTracking.BugTrackModuleRegistration), "Register")]
+
 namespace CiplNew.BugTracking;
 
 public static partial class BugTrack
@@ -15,6 +17,7 @@ public static partial class BugTrack
     public static void Initialize(Action<BugTrackOptions>? configure)
     {
         var options = new BugTrackOptions();
+        ApplyEnvironment(options);
         options.ApplyClassicSettings(ConfigurationManager.AppSettings, Environment.GetEnvironmentVariable);
         configure?.Invoke(options);
 
@@ -24,13 +27,55 @@ public static partial class BugTrack
             reporter.SetContentRoot(contentRoot!);
 
         Bind(reporter);
+        AttachProcessHooks();
     }
 
     /// <summary>Reports the exception with the current request, if any. Safe to pass Server.GetLastError().</summary>
     public static void Capture(Exception? exception)
     {
-        if (exception != null)
-            Volatile.Read(ref _reporter)?.Report(exception, HttpContext.Current);
+        if (exception == null)
+            return;
+
+        RequestSnapshot? snapshot = null;
+        try
+        {
+            snapshot = BugTrackHost.Snapshot(HttpContext.Current);
+        }
+        catch (HttpException)
+        {
+        }
+
+        Volatile.Read(ref _reporter)?.Report(exception, snapshot);
+    }
+}
+
+/// <summary>Registers the HTTP module when ASP.NET loads this assembly from Bin.</summary>
+public static class BugTrackModuleRegistration
+{
+    public static void Register()
+    {
+        try
+        {
+            HttpApplication.RegisterModule(typeof(BugTrackHttpModule));
+        }
+        catch (Exception)
+        {
+            // ASP.NET invokes this once. Ignore hosts that reject a second registration.
+        }
+    }
+}
+
+/// <summary>Reports Application.Error without a Global.asax handler.</summary>
+public sealed class BugTrackHttpModule : IHttpModule
+{
+    public void Init(HttpApplication application)
+    {
+        BugTrack.Initialize();
+        application.Error += (_, __) => BugTrack.Capture(application.Server.GetLastError());
+    }
+
+    public void Dispose()
+    {
     }
 }
 
@@ -40,8 +85,8 @@ public sealed partial class BugTrackOptions
         System.Collections.Specialized.NameValueCollection appSettings, Func<string, string?> variable)
     {
         string? Setting(string name) => appSettings["BugTrack:" + name];
-        var ignored = First(Setting("Ignore"), variable("BUGTRACK_IGNORE"));
-        ApplyValues(Setting, variable, ignored?.Split(',') ?? Array.Empty<string>());
+        var ignored = First(Setting("Ignore"), variable("BUGTRACK_IGNORE")) ?? "";
+        ApplyValues(Setting, variable, ignored.Length == 0 ? new string[0] : ignored.Split(','));
     }
 }
 
@@ -61,7 +106,6 @@ internal static class BugTrackHost
     }
 
     internal static int? StatusCode(Exception exception) => (exception as HttpException)?.GetHttpCode();
-    internal static bool IsRequestAborted(HttpContext? context) => false;
 
     internal static RequestSnapshot? Snapshot(HttpContext? context)
     {
@@ -79,6 +123,10 @@ internal static class BugTrackHost
                 Transaction = method.ToUpperInvariant() + " " + url.AbsolutePath,
                 Request = new IngestRequest { Method = method, Url = url.GetLeftPart(UriPartial.Path) },
                 User = RequestSnapshot.Identify(context.User as ClaimsPrincipal),
+                Framework = Framework,
+                FrameworkName = FrameworkName,
+                RuntimeName = RuntimeName,
+                OsName = OsName,
             };
         }
         catch (HttpException)

@@ -30,7 +30,7 @@ internal static class BugTrackPayloadBuilder
             Level = IsFatal(exception) ? "fatal" : "error",
             Environment = environment,
             Platform = "csharp",
-            Framework = BugTrackHost.Framework,
+            Framework = FirstText(context?.Framework, BugTrackHost.Framework),
             Release = BlankToNull(options.Release),
             Culprit = function,
             Timestamp = DateTime.UtcNow.ToString("o"),
@@ -49,10 +49,10 @@ internal static class BugTrackPayloadBuilder
             User = context?.User,
             Runtime = new IngestRuntime
             {
-                Name = BugTrackHost.RuntimeName,
+                Name = FirstText(context?.RuntimeName, BugTrackHost.RuntimeName),
                 Version = Environment.Version.ToString(),
-                OsName = BugTrackHost.OsName,
-                Framework = BugTrackHost.FrameworkName,
+                OsName = FirstText(context?.OsName, BugTrackHost.OsName),
+                Framework = FirstText(context?.FrameworkName, BugTrackHost.FrameworkName),
             },
             Extra = origin == null ? null : new IngestExtra
             {
@@ -78,8 +78,15 @@ internal static class BugTrackPayloadBuilder
         var frames = new List<IngestFrame>();
         var trace = new StackTrace(exception, fNeedFileInfo: true);
 
-        foreach (var frame in trace.GetFrames() ?? Array.Empty<StackFrame>())
+        var traced = trace.GetFrames();
+        if (traced == null)
+            return frames;
+
+        foreach (var frame in traced)
         {
+            if (frame == null)
+                continue;
+
             var method = frame.GetMethod();
             if (method == null || IsNoise(method))
                 continue;
@@ -113,7 +120,8 @@ internal static class BugTrackPayloadBuilder
         if (type == null)
             return false;
 
-        if (type.Assembly == typeof(BugTrackPayloadBuilder).Assembly)
+        var assemblyName = type.Assembly.GetName().Name;
+        if (assemblyName is "CiplNew.BugTracking" or "CiplNew.BugTracking.AspNetCore")
             return true;
 
         var ns = type.Namespace ?? "";
@@ -245,4 +253,7 @@ internal static class BugTrackPayloadBuilder
 
     private static string? BlankToNull(string? value) =>
         value == null || string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string FirstText(string? preferred, string fallback) =>
+        string.IsNullOrWhiteSpace(preferred) ? fallback : preferred!.Trim();
 }

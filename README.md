@@ -1,13 +1,21 @@
 # BugTrack .NET package
 
-Reports ASP.NET exceptions to the AppRadar ingest API (`POST /api/v1/ingest`).
+Reports exceptions to the AppRadar ingest API (`POST /api/v1/ingest`).
 
 ## Supported projects
 
-- **Classic ASP.NET on .NET Framework 4.6.2 or newer** (`net462`): Web Site projects (no `.csproj`), Web Forms web applications, MVC 5, and Web API 2 hosted in `System.Web`.
-- **ASP.NET Core on .NET 6 or newer** (`net6.0`): MVC, Razor Pages, Web API, Minimal APIs, and other apps using the ASP.NET Core middleware pipeline.
+Install version **1.3.0** or newer. Versions 1.0.0 and 1.1.0 do not contain these builds. A .NET Core 3.1 app that restored 1.1.0 received the classic assembly, which has no ASP.NET Core middleware.
 
-The SDK runs server-side. It does not target older .NET Framework or ASP.NET Core runtimes, or client-side Blazor WebAssembly. Both builds use the same AppRadar API and require a full Project API Key (`btk_<prefix>_<secret>`).
+| Project | What you add | Starts reporting |
+| --- | --- | --- |
+| ASP.NET Core 3.1, .NET 5, and .NET 6 or newer | Package reference | On its own. Set `BUGTRACK_KEY`. `AddBugTracking` is optional and replaces the automatic registration. |
+| ASP.NET Core 2.1 and 2.2 | Package reference, plus the two startup lines below | After `AddBugTracking` and `UseBugTracking`. This runtime has no startup hook. |
+| Classic ASP.NET on .NET Framework 4.5 or newer | `lib/net45/CiplNew.BugTracking.dll` in `Bin` | On its own, through an HTTP module. `Global.asax` calls are optional. |
+| Console, worker, or class library on .NET Core 3 or newer | Package reference on the app, or on a library the app references | On its own. Unhandled exceptions are reported. No `Capture` call. |
+| Blazor WebAssembly | Package reference | On its own for unhandled .NET exceptions and browser `window` errors. |
+| Console or class library on .NET Framework | Package reference | After one `BugTrack.Initialize()` in `Main`. The Framework runtime does not load startup hooks. |
+
+Every build uses the same AppRadar API and a full Project API Key (`btk_<prefix>_<secret>`).
 
 ## Install
 
@@ -17,23 +25,30 @@ To build the package locally using the .NET 8 SDK or newer:
 dotnet pack src/CiplNew.BugTracking/CiplNew.BugTracking.csproj -c Release -o ./nupkg
 ```
 
-### ASP.NET Core
+If `dotnet` reports that no SDK was found, run that command with the SDK you installed for your user:
 
-From your app folder, use the local source created above:
-
-```bash
-dotnet add package CiplNew.BugTracking --version 1.1.0 --source "C:\path\to\nupkg"
+```bat
+"%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" pack src\CiplNew.BugTracking\CiplNew.BugTracking.csproj -c Release -o .\nupkg
 ```
 
-In `Program.cs` (or `Startup.ConfigureServices` for apps using `Startup`):
+### ASP.NET Core 3.1 or newer
+
+```bash
+dotnet add package CiplNew.BugTracking --version 1.3.0 --source "C:\path\to\nupkg"
+```
+
+Set the environment variables below. The package loads before `Main` and registers the middleware. You do not have to edit `Program.cs` or `Startup.cs`.
+
+Calling the methods yourself still works, and that registration replaces the automatic one:
 
 ```csharp
 using CiplNew.BugTracking;
 
 builder.Services.AddBugTracking(builder.Configuration);
+app.UseBugTracking();
 ```
 
-`AddBugTracking` inserts the middleware; calling `app.UseBugTracking()` as well is safe. Set the environment variables below, or the corresponding `BugTrack` values in `appsettings.json`. A nonempty configuration value wins over the matching environment variable.
+`AddBugTracking` also inserts the middleware, so `UseBugTracking()` is optional on the generic host. Calling both is safe. A nonempty `BugTrack` configuration value wins over the matching environment variable.
 
 ```json
 {
@@ -45,17 +60,49 @@ builder.Services.AddBugTracking(builder.Configuration);
 }
 ```
 
-### Classic ASP.NET (including Web Site / WebSite2)
+### ASP.NET Core 2.1 and 2.2
 
-In Visual Studio, confirm the site targets .NET Framework 4.6.2 or newer. Select your site as the **Default project** in Package Manager Console:
+Install the same package. In `Startup.cs`:
 
-```powershell
-Install-Package CiplNew.BugTracking -Version 1.1.0 -Source "C:\path\to\nupkg"
+```csharp
+using CiplNew.BugTracking;
+
+public void ConfigureServices(IServiceCollection services)
+{
+    services.AddBugTracking(Configuration);
+}
+
+public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+{
+    app.UseBugTracking();
+}
 ```
 
-Web Site projects have no `.csproj`, so `dotnet add package` does not apply. If the site is not supported by your NuGet tooling, open `CiplNew.BugTracking.1.1.0.nupkg` as a ZIP and copy `lib/net462/CiplNew.BugTracking.dll` into the site's `Bin` folder. This assembly has no third-party runtime dependencies. Replace any old 1.0.0 assembly.
+### Console, worker, and class library (.NET Core 3 or newer)
 
-Add these calls to the existing `Application_Start` and `Application_Error` handlers in `Global.asax` or `Global.asax.cs`. If there is no `Global.asax` yet, this is a complete example for a Web Site:
+Install the package into the executable project, or into a class library that the executable references. Set `BUGTRACK_KEY`. An unhandled exception, including one from a worker or from a library, is posted without calling `BugTrack.Capture`.
+
+Caught exceptions can still be sent with `BugTrack.Capture(exception)`.
+
+### Blazor WebAssembly
+
+Install the package in the client project. Unhandled .NET exceptions are reported without a `Capture` call. The packaged script also reports `window` `error` and `unhandledrejection` events.
+
+When Blazor catches a component error and only writes it to the logger, add this in `Program.cs`:
+
+```csharp
+builder.Logging.AddBugTracking();
+```
+
+### Classic ASP.NET (.NET Framework 4.5 or newer)
+
+In Visual Studio, select the site as the **Default project** in Package Manager Console:
+
+```powershell
+Install-Package CiplNew.BugTracking -Version 1.3.0 -Source "C:\path\to\nupkg"
+```
+
+Web Site projects have no `.csproj`, so `dotnet add package` does not apply. If NuGet cannot install into the site, open `CiplNew.BugTracking.1.3.0.nupkg` as a ZIP and copy `lib/net45/CiplNew.BugTracking.dll` into the site's `Bin` folder. Replace any older assembly. ASP.NET loads that DLL and registers the reporting module. `Global.asax` is optional. This still works if you already report from `Application_Error`:
 
 ```aspx
 <%@ Application Language="C#" %>
@@ -73,9 +120,9 @@ Add these calls to the existing `Application_Start` and `Application_Error` hand
 </script>
 ```
 
-Call capture before any `Server.ClearError()`. If MVC filters or the Web API pipeline handle an exception without passing it to `Application_Error`, report it from that handler (for example, from a Web API 2 `ExceptionLogger`) with `BugTrack.Capture(exception)`.
+Call capture before any `Server.ClearError()`. The same exception is sent once.
 
-Classic ASP.NET also supports these non-secret `Web.config` settings under `<configuration>`. Nonempty app settings win over environment variables. `BugTrack:Key` is supported, but keep the real key in the IIS worker process environment or in protected configuration.
+Classic ASP.NET also supports these non-secret `Web.config` settings. Nonempty app settings win over environment variables. Keep the real key in the IIS worker process environment or in protected configuration.
 
 ```xml
 <appSettings>
@@ -84,7 +131,11 @@ Classic ASP.NET also supports these non-secret `Web.config` settings under `<con
 </appSettings>
 ```
 
-### Environment variables (both hosts)
+### .NET Framework console and class library
+
+Install the package and call `BugTrack.Initialize()` once from `Main`. The Framework runtime does not run a startup hook, so a process that never touches the package cannot report.
+
+### Environment variables
 
 ```env
 BUGTRACK_ENABLED=true
@@ -109,7 +160,7 @@ JSON for the Go ingest contract:
 
 - Header `X-BugTrack-Key` (and `Authorization: Bearer` for older clients)
 - `exception.type` and `exception.message` (required)
-- `platform` `csharp`, `framework` `aspnetcore` or `aspnet`
+- `platform` `csharp`, `framework` `aspnetcore`, `aspnet`, or `dotnet`
 - `stacktrace` frames with `pre_context`, `context_line`, and `post_context` when the PDB can locate the file
 - `request` method and URL without the query string
 - `user` id and email when the request is authenticated
@@ -123,12 +174,6 @@ These are not reported:
 - `OperationCanceledException` when the ASP.NET Core request was aborted
 - Types listed in `BugTrack:Ignore` or `options.Ignore` (full name or short name). For classic ASP.NET, `BugTrack:Ignore` or `BUGTRACK_IGNORE` takes comma-separated type names.
 
-Caught exceptions can be sent manually:
-
-```csharp
-BugTrack.Capture(exception);
-```
-
 ## Try the samples
 
 From this folder, with the API already running:
@@ -141,7 +186,7 @@ dotnet run --project samples/SampleWeb
 
 Open `http://localhost:5099/boom`. The thrown `InvalidOperationException` is posted to ingest.
 
-For classic ASP.NET, open `samples/SampleClassicWebSite` using Visual Studio's **Open Web Site**, install the package or copy its `net462` DLL into `Bin`, and run `Boom.aspx`. Set `BUGTRACK_KEY` for the process hosting the sample.
+For classic ASP.NET, open `samples/SampleClassicWebSite` using Visual Studio's **Open Web Site**, install the package or copy its `net45` DLL into `Bin`, and run `Boom.aspx`. Set `BUGTRACK_KEY` for the process hosting the sample.
 
 Run both test projects on Windows with `dotnet test`. On other platforms, run the ASP.NET Core test project by itself.
-After packing, run `.\tests\Test-NuGetPackage.ps1 -Package .\nupkg\CiplNew.BugTracking.1.1.0.nupkg` from Windows PowerShell to verify the two NuGet targets and precompile the classic Web Site using the packaged DLL.
+After packing, run `.\tests\Test-NuGetPackage.ps1 -Package .\nupkg\CiplNew.BugTracking.1.3.0.nupkg` from Windows PowerShell to verify the package layout and precompile the classic Web Site using the packaged DLL.

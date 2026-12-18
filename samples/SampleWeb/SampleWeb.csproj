@@ -6,6 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\CiplNew.BugTracking\CiplNew.BugTracking.csproj" />
+    <ProjectReference Include="..\..\src\CiplNew.BugTracking.AspNetCore\CiplNew.BugTracking.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

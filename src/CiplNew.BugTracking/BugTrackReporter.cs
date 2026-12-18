@@ -3,22 +3,16 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization.Json;
 using System.Text;
-#if NETFRAMEWORK
-using System.Web;
-#else
-using Microsoft.AspNetCore.Http;
-#endif
-
 namespace CiplNew.BugTracking;
 
 /// <summary>Builds the ingest payload and POSTs it. Failures are swallowed.</summary>
 public sealed class BugTrackReporter
 {
     private static readonly object ReportedMarker = new();
+    private static readonly ConditionalWeakTable<Exception, object> Reported = new();
 
     private readonly BugTrackOptions _options;
     private readonly HttpClient _http;
-    private readonly ConditionalWeakTable<Exception, object> _reported = new();
     private string? _contentRoot;
 
     public BugTrackReporter(BugTrackOptions options)
@@ -42,14 +36,14 @@ public sealed class BugTrackReporter
     internal void SetContentRoot(string contentRoot) => _contentRoot = contentRoot;
 
     /// <summary>Sends one event. Never throws.</summary>
-    public void Report(Exception exception, HttpContext? httpContext = null)
+    internal void Report(Exception exception, RequestSnapshot? snapshot = null)
     {
         if (exception == null)
             throw new ArgumentNullException(nameof(exception));
 
         try
         {
-            ReportCore(BugTrackHost.Unwrap(exception), httpContext);
+            ReportCore(BugTrackHost.Unwrap(exception), snapshot);
         }
         catch
         {
@@ -57,9 +51,9 @@ public sealed class BugTrackReporter
         }
     }
 
-    private void ReportCore(Exception exception, HttpContext? httpContext)
+    private void ReportCore(Exception exception, RequestSnapshot? snapshot)
     {
-        if (!_options.Enabled || ShouldIgnore(exception, httpContext))
+        if (!_options.Enabled || ShouldIgnore(exception, snapshot))
             return;
 
         var url = BugTrackEndpoint.Resolve(_options, out var key);
@@ -68,14 +62,14 @@ public sealed class BugTrackReporter
 
         try
         {
-            _reported.Add(exception, ReportedMarker);
+            Reported.Add(exception, ReportedMarker);
         }
         catch (ArgumentException)
         {
             return;
         }
 
-        var payload = BugTrackPayloadBuilder.Build(exception, BugTrackHost.Snapshot(httpContext), _options, _contentRoot);
+        var payload = BugTrackPayloadBuilder.Build(exception, snapshot, _options, _contentRoot);
         using var buffer = new MemoryStream();
         new DataContractJsonSerializer(typeof(IngestEvent)).WriteObject(buffer, payload);
         var body = Encoding.UTF8.GetString(buffer.ToArray());
@@ -87,16 +81,16 @@ public sealed class BugTrackReporter
         request.Headers.TryAddWithoutValidation("X-BugTrack-Key", key);
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
 
-#if NETFRAMEWORK
-        using var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
-#else
+#if NET5_0_OR_GREATER
         using var response = _http.Send(request, CancellationToken.None);
+#else
+        using var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
 #endif
     }
 
-    private bool ShouldIgnore(Exception exception, HttpContext? httpContext)
+    private bool ShouldIgnore(Exception exception, RequestSnapshot? snapshot)
     {
-        if (exception is OperationCanceledException && BugTrackHost.IsRequestAborted(httpContext))
+        if (exception is OperationCanceledException && snapshot?.RequestAborted == true)
             return true;
 
         var type = exception.GetType();

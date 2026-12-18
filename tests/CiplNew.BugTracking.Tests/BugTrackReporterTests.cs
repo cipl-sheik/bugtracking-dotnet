@@ -35,7 +35,7 @@ public class BugTrackReporterTests
             thrown = ex;
         }
 
-        reporter.Report(thrown, context);
+        reporter.Report(thrown, BugTrackWebHost.Snapshot(context));
 
         Assert.Single(handler.Bodies);
         Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", handler.Uris[0].ToString());
@@ -107,7 +107,7 @@ public class BugTrackReporterTests
 
         var context = new DefaultHttpContext();
         context.RequestAborted = new CancellationToken(canceled: true);
-        reporter.Report(new OperationCanceledException(), context);
+        reporter.Report(new OperationCanceledException(), BugTrackWebHost.Snapshot(context));
         reporter.Report(new InvalidOperationException("kept"));
         reporter.Report(new ServerException());
 

@@ -10,47 +10,65 @@ public static class BugTrackExtensions
 {
     private const string Marker = "CiplNew.BugTracking.Middleware";
 
-    /// <summary>
-    /// Reads <c>BugTrack</c> configuration and <c>BUGTRACK_*</c> environment variables,
-    /// and reports unhandled exceptions.
-    /// </summary>
+    /// <summary>Reads BugTrack configuration and BUGTRACK_* environment variables.</summary>
     public static IServiceCollection AddBugTracking(this IServiceCollection services, IConfiguration configuration)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration == null)
+            throw new ArgumentNullException(nameof(configuration));
+
         return services.AddBugTracking(options => BugTrackOptions.Apply(options, configuration));
     }
 
     /// <summary>Registers reporting with options set in <paramref name="configure"/>.</summary>
     public static IServiceCollection AddBugTracking(this IServiceCollection services, Action<BugTrackOptions> configure)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configure);
+        if (services == null)
+            throw new ArgumentNullException(nameof(services));
+        if (configure == null)
+            throw new ArgumentNullException(nameof(configure));
+
+        for (var i = services.Count - 1; i >= 0; i--)
+        {
+            var descriptor = services[i];
+            if (descriptor.ServiceType == typeof(BugTrackOptions)
+                || descriptor.ServiceType == typeof(BugTrackReporter)
+                || descriptor.ImplementationType == typeof(BugTrackStartupFilter))
+            {
+                services.RemoveAt(i);
+            }
+        }
 
         var options = new BugTrackOptions();
         configure(options);
+        var reporter = new BugTrackReporter(options);
+        BugTrack.Bind(reporter);
+        BugTrack.AttachProcessHooks();
+
         services.AddSingleton(options);
-        services.AddSingleton<BugTrackReporter>();
+        services.AddSingleton(reporter);
         services.AddSingleton<IStartupFilter, BugTrackStartupFilter>();
         return services;
     }
 
-    /// <summary>
-    /// Adds the reporting middleware if <see cref="AddBugTracking(IServiceCollection, IConfiguration)"/> has run.
-    /// Safe to call when the startup filter already added it.
-    /// </summary>
+    /// <summary>Adds the reporting middleware. Safe when the startup filter already added it.</summary>
     public static IApplicationBuilder UseBugTracking(this IApplicationBuilder app)
     {
-        ArgumentNullException.ThrowIfNull(app);
+        if (app == null)
+            throw new ArgumentNullException(nameof(app));
 
         var reporter = app.ApplicationServices.GetService<BugTrackReporter>();
-        if (reporter is null)
+        if (reporter == null)
         {
             throw new InvalidOperationException(
-                "BugTrack is not registered. Call builder.Services.AddBugTracking(...) before app.UseBugTracking().");
+                "BugTrack is not registered. Call services.AddBugTracking(...) before app.UseBugTracking().");
         }
 
+#if NETCOREAPP3_0_OR_GREATER
         var env = app.ApplicationServices.GetService<IWebHostEnvironment>();
-        if (env is not null && env.ContentRootPath.Length > 0)
+#else
+        var env = app.ApplicationServices.GetService<IHostingEnvironment>();
+#endif
+        if (env != null && env.ContentRootPath.Length > 0)
             reporter.SetContentRoot(env.ContentRootPath);
 
         BugTrack.Bind(reporter);
