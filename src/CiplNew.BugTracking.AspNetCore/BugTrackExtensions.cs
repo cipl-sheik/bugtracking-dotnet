@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CiplNew.BugTracking;
 
@@ -32,12 +33,14 @@ public static class BugTrackExtensions
             var descriptor = services[i];
             if (descriptor.ServiceType == typeof(BugTrackOptions)
                 || descriptor.ServiceType == typeof(BugTrackReporter)
-                || descriptor.ImplementationType == typeof(BugTrackStartupFilter))
+                || descriptor.ImplementationType == typeof(BugTrackStartupFilter)
+                || (descriptor.ServiceType == typeof(ILoggerProvider) && descriptor.ImplementationInstance is BugTrackLoggerProvider))
             {
                 services.RemoveAt(i);
             }
         }
 
+        BugTrackAspNetCore.Start();
         var options = new BugTrackOptions();
         configure(options);
         var reporter = new BugTrackReporter(options);
@@ -46,6 +49,7 @@ public static class BugTrackExtensions
 
         services.AddSingleton(options);
         services.AddSingleton(reporter);
+        services.AddSingleton<ILoggerProvider>(BugTrackLoggerProvider.Instance);
         services.AddSingleton<IStartupFilter, BugTrackStartupFilter>();
         return services;
     }

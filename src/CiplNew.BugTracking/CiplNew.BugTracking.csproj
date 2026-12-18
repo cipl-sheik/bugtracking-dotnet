@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CiplNew.BugTracking</RootNamespace>
     <AssemblyName>CiplNew.BugTracking</AssemblyName>
-    <Version>1.3.0</Version>
+    <Version>1.3.2</Version>
     <PackageId>CiplNew.BugTracking</PackageId>
     <Authors>ajithkumar.a</Authors>
     <Company>CIPL</Company>
@@ -54,6 +54,8 @@
     <None Include="build\BugTrackWasmInitializer.cs" Pack="true" PackagePath="buildTransitive\BugTrackWasmInitializer.cs" />
     <None Include="build\BugTrackWasmLogging.cs" Pack="true" PackagePath="build\BugTrackWasmLogging.cs" />
     <None Include="build\BugTrackWasmLogging.cs" Pack="true" PackagePath="buildTransitive\BugTrackWasmLogging.cs" />
+    <None Include="build\BugTrackAutoMain.cs" Pack="true" PackagePath="build\BugTrackAutoMain.cs" />
+    <None Include="build\BugTrackAutoMain.cs" Pack="true" PackagePath="buildTransitive\BugTrackAutoMain.cs" />
   </ItemGroup>
 
   <Target Name="BuildAspNetCoreHelpers" BeforeTargets="_GetPackageFiles" Condition="'$(TargetFramework)' == ''">

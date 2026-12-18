@@ -45,20 +45,34 @@ public sealed class BugTrackReporter
         {
             ReportCore(BugTrackHost.Unwrap(exception), snapshot);
         }
-        catch
+        catch (Exception ex)
         {
-            // Reporting must not replace the original failure.
+            BugTrackLog.Write("reporting failed: " + ex.GetType().Name);
         }
     }
 
     private void ReportCore(Exception exception, RequestSnapshot? snapshot)
     {
-        if (!_options.Enabled || ShouldIgnore(exception, snapshot))
+        BugTrackLog.Write("exception observed: " + exception.GetType().FullName);
+
+        if (!_options.Enabled)
+        {
+            BugTrackLog.Write("reporting skipped: disabled");
             return;
+        }
+
+        if (ShouldIgnore(exception, snapshot))
+        {
+            BugTrackLog.Write("reporting skipped: ignored " + exception.GetType().Name);
+            return;
+        }
 
         var url = BugTrackEndpoint.Resolve(_options, out var key);
         if (key.Length == 0)
+        {
+            BugTrackLog.Write("reporting skipped: project key is empty");
             return;
+        }
 
         try
         {
@@ -66,6 +80,7 @@ public sealed class BugTrackReporter
         }
         catch (ArgumentException)
         {
+            BugTrackLog.Write("exception already reported: " + exception.GetType().Name);
             return;
         }
 
@@ -86,6 +101,7 @@ public sealed class BugTrackReporter
 #else
         using var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
 #endif
+        BugTrackLog.Write("ingest response: " + (int)response.StatusCode);
     }
 
     private bool ShouldIgnore(Exception exception, RequestSnapshot? snapshot)

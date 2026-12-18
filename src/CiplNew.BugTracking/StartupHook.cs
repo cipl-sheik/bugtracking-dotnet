@@ -4,22 +4,39 @@ internal class StartupHook
 {
     public static void Initialize()
     {
+        CiplNew.BugTracking.BugTrackLog.Write("startup hook loaded");
         try
         {
             TryEnableAspNetCore();
             CiplNew.BugTracking.BugTrack.Initialize();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // A startup hook must not stop the process.
+            CiplNew.BugTracking.BugTrackLog.Write("startup hook failed: " + ex.GetType().Name);
         }
     }
 
     private static void TryEnableAspNetCore()
     {
         const string name = "CiplNew.BugTracking.AspNetCore";
-        if (!TryLoadAspNetCore(name))
+        var assembly = TryLoadAspNetCore(name);
+        if (assembly == null)
+        {
+            CiplNew.BugTracking.BugTrackLog.Write("aspnetcore helper not present");
             return;
+        }
+
+        CiplNew.BugTracking.BugTrackLog.Write("aspnetcore helper loaded");
+        try
+        {
+            assembly.GetType("CiplNew.BugTracking.BugTrackAspNetCore")
+                ?.GetMethod("Start")
+                ?.Invoke(null, null);
+        }
+        catch (Exception ex)
+        {
+            CiplNew.BugTracking.BugTrackLog.Write("aspnetcore helper failed: " + ex.GetType().Name);
+        }
 
         var current = Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES");
         if (string.IsNullOrEmpty(current))
@@ -28,27 +45,25 @@ internal class StartupHook
             Environment.SetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES", current + ";" + name);
     }
 
-    private static bool TryLoadAspNetCore(string name)
+    private static Assembly? TryLoadAspNetCore(string name)
     {
         try
         {
-            Assembly.Load(new AssemblyName(name));
-            return true;
+            return Assembly.Load(new AssemblyName(name));
         }
         catch (Exception)
         {
             var path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
             if (!File.Exists(path))
-                return false;
+                return null;
 
             try
             {
-                Assembly.LoadFrom(path);
-                return true;
+                return Assembly.LoadFrom(path);
             }
             catch (Exception)
             {
-                return false;
+                return null;
             }
         }
     }

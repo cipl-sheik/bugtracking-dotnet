@@ -23,6 +23,21 @@ public static partial class BugTrack
 
         Volatile.Read(ref _reporter)?.Report(exception, Current.Value);
     }
+
+    internal static void ReportCaptured(Exception exception, RequestSnapshot? snapshot)
+    {
+        if (exception == null)
+            return;
+
+        var reporter = Volatile.Read(ref _reporter);
+        if (reporter == null)
+        {
+            BugTrackLog.Write("exception observed before capture was registered: " + exception.GetType().Name);
+            return;
+        }
+
+        reporter.Report(exception, snapshot);
+    }
 }
 
 internal static class BugTrackHost
