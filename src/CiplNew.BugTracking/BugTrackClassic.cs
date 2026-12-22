@@ -47,6 +47,11 @@ public static partial class BugTrack
 
         Volatile.Read(ref _reporter)?.Report(exception, snapshot);
     }
+
+    internal static void ReportStatus(int status, RequestSnapshot? snapshot)
+    {
+        Volatile.Read(ref _reporter)?.ReportStatus(status, snapshot);
+    }
 }
 
 /// <summary>Registers the HTTP module when ASP.NET loads this assembly from Bin.</summary>
@@ -72,6 +77,24 @@ public sealed class BugTrackHttpModule : IHttpModule
     {
         BugTrack.Initialize();
         application.Error += (_, __) => BugTrack.Capture(application.Server.GetLastError());
+        application.EndRequest += (_, __) =>
+        {
+            try
+            {
+                var context = application.Context;
+                if (context == null)
+                    return;
+                var status = context.Response.StatusCode;
+                var snapshot = BugTrackHost.Snapshot(context);
+                if (snapshot?.State?.ExceptionObserved == true || context.Server.GetLastError() != null)
+                    return;
+                if (status >= 400 && status <= 599)
+                    BugTrack.ReportStatus(status, snapshot);
+            }
+            catch (Exception)
+            {
+            }
+        };
     }
 
     public void Dispose()
@@ -118,8 +141,17 @@ internal static class BugTrackHost
             var method = request.HttpMethod;
             var url = request.Url;
 
+            const string stateKey = "CiplNew.BugTracking.RequestReportState";
+            if (!(context.Items[stateKey] is RequestReportState state))
+            {
+                state = new RequestReportState();
+                context.Items[stateKey] = state;
+            }
+
             return new RequestSnapshot
             {
+                State = state,
+                ReadResponseStatus = () => context.Response.StatusCode,
                 Transaction = method.ToUpperInvariant() + " " + url.AbsolutePath,
                 Request = new IngestRequest { Method = method, Url = url.GetLeftPart(UriPartial.Path) },
                 User = RequestSnapshot.Identify(context.User as ClaimsPrincipal),

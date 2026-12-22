@@ -49,15 +49,21 @@ public class BugTrackClassicTests
     }
 
     [Fact]
-    public void Report_skips_classic_client_errors_but_sends_server_errors_without_request_context()
+    public void Report_sends_classic_client_and_server_errors_with_status_codes()
     {
         using var handler = new RecordingHandler();
         var reporter = Reporter(handler);
         reporter.Report(new HttpException(404, "missing"));
         reporter.Report(new HttpException(503, "unavailable"));
 
-        var payload = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Assert.Single(handler.Bodies));
+        Assert.Equal(2, handler.Bodies.Count);
+        var missing = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(handler.Bodies[0]);
+        Assert.Equal("missing", Child(missing, "exception")["message"]);
+        Assert.Equal(404, Convert.ToInt32(Child(missing, "response")["status"]));
+
+        var payload = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(handler.Bodies[1]);
         Assert.Equal("unavailable", Child(payload, "exception")["message"]);
+        Assert.Equal(503, Convert.ToInt32(Child(payload, "response")["status"]));
         Assert.False(payload.ContainsKey("request"));
     }
 

@@ -1,9 +1,18 @@
+using System;
 using System.Security.Claims;
 
 namespace CiplNew.BugTracking;
 
+internal sealed class RequestReportState
+{
+    internal bool ExceptionObserved;
+    internal int ResponseStatus;
+}
+
 internal sealed class RequestSnapshot
 {
+    internal RequestReportState? State { get; set; }
+    internal Func<int>? ReadResponseStatus { get; set; }
     internal string? Transaction { get; set; }
     internal IngestRequest? Request { get; set; }
     internal IngestUser? User { get; set; }

@@ -61,6 +61,9 @@ public sealed class BugTrackReporter
             return;
         }
 
+        if (snapshot?.State != null)
+            snapshot.State.ExceptionObserved = true;
+
         if (ShouldIgnore(exception, snapshot))
         {
             BugTrackLog.Write("reporting skipped: ignored " + exception.GetType().Name);
@@ -119,21 +122,77 @@ public sealed class BugTrackReporter
                 return true;
         }
 
-        return IsClientHttpError(exception);
+        return false;
     }
 
-    private static bool IsClientHttpError(Exception exception)
+    /// <summary>Reports an HTTP error response that completed without an exception.</summary>
+    internal void ReportStatus(int status, RequestSnapshot? snapshot)
     {
-        if (BugTrackHost.StatusCode(exception) is int statusCode)
-            return statusCode is > 0 and < 500;
+        if (!_options.Enabled || status < 400 || status > 599)
+            return;
 
-        foreach (var propertyName in new[] { "StatusCode", "Status" })
+        var url = BugTrackEndpoint.Resolve(_options, out var key);
+        if (key.Length == 0)
+            return;
+
+        try
         {
-            var property = exception.GetType().GetProperty(propertyName);
-            if (property?.PropertyType == typeof(int) && property.GetValue(exception) is int code && code is > 0 and < 500)
-                return true;
-        }
+            var reason = StatusText(status);
+            var exception = new HttpStatusException("HTTP " + status + (reason.Length == 0 ? "" : " " + reason));
+            var payload = BugTrackPayloadBuilder.Build(exception, snapshot, _options, _contentRoot);
+            payload.Exception!.Type = "HTTP " + status;
+            payload.Response = new IngestResponse { Status = status };
+            payload.Level = status >= 500 ? "error" : "warning";
 
-        return false;
+            using var buffer = new MemoryStream();
+            new DataContractJsonSerializer(typeof(IngestEvent)).WriteObject(buffer, payload);
+            var body = Encoding.UTF8.GetString(buffer.ToArray());
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.TryAddWithoutValidation("X-BugTrack-Key", key);
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+#if NET5_0_OR_GREATER
+            using var response = _http.Send(request, CancellationToken.None);
+#else
+            using var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+#endif
+            BugTrackLog.Write("ingest response: " + (int)response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            BugTrackLog.Write("status reporting failed: " + ex.GetType().Name);
+        }
+    }
+
+    private static string StatusText(int status)
+    {
+        switch (status)
+        {
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 408: return "Request Timeout";
+            case 409: return "Conflict";
+            case 422: return "Unprocessable Entity";
+            case 429: return "Too Many Requests";
+            case 500: return "Internal Server Error";
+            case 501: return "Not Implemented";
+            case 502: return "Bad Gateway";
+            case 503: return "Service Unavailable";
+            case 504: return "Gateway Timeout";
+            default: return "";
+        }
+    }
+
+    private sealed class HttpStatusException : Exception
+    {
+        internal HttpStatusException(string message) : base(message)
+        {
+        }
     }
 }

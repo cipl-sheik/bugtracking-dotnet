@@ -44,6 +44,9 @@ internal sealed class IngestEvent
     [DataMember(Name = "request", EmitDefaultValue = false)]
     public IngestRequest? Request { get; set; }
 
+    [DataMember(Name = "response", EmitDefaultValue = false)]
+    public IngestResponse? Response { get; set; }
+
     [DataMember(Name = "user", EmitDefaultValue = false)]
     public IngestUser? User { get; set; }
 
@@ -112,6 +115,13 @@ internal sealed class IngestRequest
 
     [DataMember(Name = "url", EmitDefaultValue = false)]
     public string? Url { get; set; }
+}
+
+[DataContract]
+internal sealed class IngestResponse
+{
+    [DataMember(Name = "status", EmitDefaultValue = false)]
+    public int? Status { get; set; }
 }
 
 [DataContract]

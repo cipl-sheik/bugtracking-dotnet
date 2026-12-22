@@ -24,8 +24,17 @@ internal static class BugTrackWebHost
             ? method.ToUpperInvariant() + " /" + routePattern!.TrimStart('/')
             : path.Length == 0 ? method.ToUpperInvariant() : method.ToUpperInvariant() + " /" + path;
 
+        const string stateKey = "CiplNew.BugTracking.RequestReportState";
+        if (!(context.Items[stateKey] is RequestReportState state))
+        {
+            state = new RequestReportState();
+            context.Items[stateKey] = state;
+        }
+
         return new RequestSnapshot
         {
+            State = state,
+            ReadResponseStatus = () => context.Response.StatusCode,
             Transaction = transaction,
             Request = new IngestRequest
             {

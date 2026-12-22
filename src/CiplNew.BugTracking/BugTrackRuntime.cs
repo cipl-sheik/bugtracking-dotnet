@@ -38,6 +38,11 @@ public static partial class BugTrack
 
         reporter.Report(exception, snapshot);
     }
+
+    internal static void ReportStatus(int status, RequestSnapshot? snapshot)
+    {
+        Volatile.Read(ref _reporter)?.ReportStatus(status, snapshot);
+    }
 }
 
 internal static class BugTrackHost

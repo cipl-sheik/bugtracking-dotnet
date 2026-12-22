@@ -46,6 +46,7 @@ internal static class BugTrackPayloadBuilder
             },
             Stacktrace = frames.Count > 0 ? frames : null,
             Request = context?.Request,
+            Response = ResponseOf(exception, context),
             User = context?.User,
             Runtime = new IngestRuntime
             {
@@ -71,6 +72,53 @@ internal static class BugTrackPayloadBuilder
                 Version = BugTrack.Version,
             },
         };
+    }
+
+    internal static int? ExceptionStatus(Exception exception)
+    {
+        if (BugTrackHost.StatusCode(exception) is int hostStatus && hostStatus >= 100 && hostStatus <= 599)
+            return hostStatus;
+
+        foreach (var propertyName in new[] { "StatusCode", "Status" })
+        {
+            var property = exception.GetType().GetProperty(propertyName);
+            if (property == null)
+                continue;
+            var value = property.GetValue(exception);
+            int code;
+            if (value is int number)
+                code = number;
+            else if (value is System.Net.HttpStatusCode httpStatus)
+                code = (int)httpStatus;
+            else
+                continue;
+            if (code >= 100 && code <= 599)
+                return code;
+        }
+
+        return null;
+    }
+
+    private static IngestResponse? ResponseOf(Exception exception, RequestSnapshot? context)
+    {
+        var status = ExceptionStatus(exception);
+        if (status == null && context?.ReadResponseStatus != null)
+        {
+            try
+            {
+                var current = context.ReadResponseStatus();
+                if (current >= 400 && current <= 599)
+                    status = current;
+            }
+            catch
+            {
+            }
+        }
+        if (status == null && context?.Request != null)
+            status = 500;
+        if (status == null)
+            return null;
+        return new IngestResponse { Status = status };
     }
 
     private static List<IngestFrame> BuildFrames(Exception exception, string? contentRoot)

@@ -36,6 +36,11 @@ public sealed class BugTrackMiddleware
             var handled = context.Features.Get<IExceptionHandlerFeature>()?.Error;
             if (handled != null)
                 reporter.Report(handled, snapshot);
+
+            var status = context.Response.StatusCode;
+            var observed = snapshot?.State?.ExceptionObserved == true;
+            if (!observed && handled == null && status >= 400 && status <= 599 && !context.RequestAborted.IsCancellationRequested)
+                reporter.ReportStatus(status, snapshot);
         }
         finally
         {

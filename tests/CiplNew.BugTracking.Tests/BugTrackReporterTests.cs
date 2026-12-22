@@ -99,7 +99,7 @@ public class BugTrackReporterTests
     }
 
     [Fact]
-    public void Report_skips_client_http_errors_and_aborted_requests()
+    public void Report_includes_client_http_errors_and_skips_aborted_requests()
     {
         using var handler = new RecordingHandler();
         var reporter = Reporter(handler);
@@ -111,9 +111,43 @@ public class BugTrackReporterTests
         reporter.Report(new InvalidOperationException("kept"));
         reporter.Report(new ServerException());
 
-        Assert.Equal(2, handler.Bodies.Count);
-        Assert.Contains("kept", handler.Bodies[0], StringComparison.Ordinal);
-        Assert.Contains("unavailable", handler.Bodies[1], StringComparison.Ordinal);
+        Assert.Equal(3, handler.Bodies.Count);
+        Assert.Contains("missing", handler.Bodies[0], StringComparison.Ordinal);
+        Assert.Contains("\"status\":404", handler.Bodies[0], StringComparison.Ordinal);
+        Assert.Contains("kept", handler.Bodies[1], StringComparison.Ordinal);
+        Assert.Contains("unavailable", handler.Bodies[2], StringComparison.Ordinal);
+        Assert.Contains("\"status\":500", handler.Bodies[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Middleware_reports_error_response_without_exception()
+    {
+        using var handler = new RecordingHandler();
+        var middleware = new BugTrackMiddleware(context =>
+        {
+            context.Response.StatusCode = 403;
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler));
+
+        Assert.Single(handler.Bodies);
+        Assert.Contains("\"status\":403", handler.Bodies[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Middleware_does_not_report_successful_response()
+    {
+        using var handler = new RecordingHandler();
+        var middleware = new BugTrackMiddleware(context =>
+        {
+            context.Response.StatusCode = 200;
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler));
+
+        Assert.Empty(handler.Bodies);
     }
 
     [Fact]
