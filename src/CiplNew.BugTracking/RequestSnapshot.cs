@@ -1,4 +1,3 @@
-using System;
 using System.Security.Claims;
 
 namespace CiplNew.BugTracking;
@@ -21,6 +20,7 @@ internal sealed class RequestSnapshot
     internal string? RuntimeName { get; set; }
     internal string? OsName { get; set; }
     internal bool RequestAborted { get; set; }
+    internal BugTrackTransaction? Trace { get; set; }
 
     internal static IngestUser? Identify(ClaimsPrincipal? user)
     {
@@ -29,13 +29,15 @@ internal sealed class RequestSnapshot
 
         var id = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("sub")?.Value;
         var email = user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("email")?.Value;
-        if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(email))
+        var username = user.Identity?.Name;
+        if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(username))
             return null;
 
         return new IngestUser
         {
             Id = string.IsNullOrWhiteSpace(id) ? null : id!.Trim(),
             Email = string.IsNullOrWhiteSpace(email) ? null : email!.Trim(),
+            Username = string.IsNullOrWhiteSpace(username) ? null : username!.Trim(),
         };
     }
 }

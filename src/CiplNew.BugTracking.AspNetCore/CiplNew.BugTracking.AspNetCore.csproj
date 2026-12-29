@@ -8,7 +8,7 @@
     <AssemblyName>CiplNew.BugTracking.AspNetCore</AssemblyName>
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -31,6 +31,14 @@ internal static class BugTrackWebHost
             context.Items[stateKey] = state;
         }
 
+        var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in request.Query)
+            query[pair.Key] = BugTrackPii.Redact(pair.Key, pair.Value.ToString());
+
+        var headers = new List<KeyValuePair<string, string>>();
+        foreach (var header in request.Headers)
+            headers.Add(new KeyValuePair<string, string>(header.Key, header.Value.ToString()));
+
         return new RequestSnapshot
         {
             State = state,
@@ -40,6 +48,8 @@ internal static class BugTrackWebHost
             {
                 Method = request.Method,
                 Url = request.Scheme + "://" + request.Host + request.PathBase + request.Path,
+                Query = query.Count > 0 ? query : null,
+                Headers = BugTrackPii.FilterMap(headers, BugTrack.CurrentOptions?.SendDefaultPii == true),
             },
             User = RequestSnapshot.Identify(context.User),
             Framework = "aspnetcore",
@@ -47,6 +57,7 @@ internal static class BugTrackWebHost
             RuntimeName = "dotnet",
             OsName = RuntimeInformation.OSDescription,
             RequestAborted = context.RequestAborted.IsCancellationRequested,
+            Trace = context.Items["CiplNew.BugTracking.Transaction"] as BugTrackTransaction,
         };
     }
 }

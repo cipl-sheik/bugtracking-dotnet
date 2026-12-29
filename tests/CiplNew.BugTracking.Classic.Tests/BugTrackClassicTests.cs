@@ -25,6 +25,7 @@ public class BugTrackClassicTests
             BugTrack.Capture(context.Server.GetLastError());
             BugTrack.Capture(exception);
             BugTrack.Capture(null);
+            BugTrack.Flush(TimeSpan.FromSeconds(2));
             Assert.NotNull(context.Server.GetLastError());
         }
         finally
@@ -55,6 +56,7 @@ public class BugTrackClassicTests
         var reporter = Reporter(handler);
         reporter.Report(new HttpException(404, "missing"));
         reporter.Report(new HttpException(503, "unavailable"));
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Equal(2, handler.Bodies.Count);
         var missing = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(handler.Bodies[0]);
@@ -96,7 +98,7 @@ public class BugTrackClassicTests
     }
 
     private static BugTrackReporter Reporter(HttpMessageHandler handler) =>
-        new(new BugTrackOptions { Key = "btk_pre_secret", Url = "https://app.example" }, handler);
+        new(new BugTrackOptions { Key = "btk_pre_secret", Url = "https://app.example", BackgroundSend = false }, handler);
 
     private static Dictionary<string, object> Child(Dictionary<string, object> payload, string key) =>
         Assert.IsType<Dictionary<string, object>>(payload[key]);

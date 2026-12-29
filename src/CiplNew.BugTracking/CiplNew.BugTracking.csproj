@@ -6,12 +6,12 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CiplNew.BugTracking</RootNamespace>
     <AssemblyName>CiplNew.BugTracking</AssemblyName>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <PackageId>CiplNew.BugTracking</PackageId>
     <Authors>ajithkumar.a</Authors>
     <Company>CIPL</Company>
-    <Description>Report exceptions from ASP.NET Core 2.1+, classic ASP.NET on .NET Framework 4.5+, Blazor WebAssembly, and console or worker apps to the AppRadar ingest API.</Description>
-    <PackageTags>bugtrack;appradar;error-tracking;aspnetcore;aspnet;blazor;systemweb;dotnet</PackageTags>
+    <Description>Report exceptions, messages, breadcrumbs, and request traces from ASP.NET Core 2.1+, classic ASP.NET on .NET Framework 4.5+, Blazor WebAssembly, and console or worker apps to the AppRadar ingest API.</Description>
+    <PackageTags>bugtrack;appradar;error-tracking;aspnetcore;aspnet;blazor;systemweb;dotnet;performance</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/cipl-sheik/bugtrack-dotnet</RepositoryUrl>
@@ -19,6 +19,10 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="4.5.0" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net45'">
     <Reference Include="System.Configuration" />

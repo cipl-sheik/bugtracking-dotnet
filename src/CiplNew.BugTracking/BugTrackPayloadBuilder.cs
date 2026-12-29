@@ -5,7 +5,7 @@ namespace CiplNew.BugTracking;
 
 internal static class BugTrackPayloadBuilder
 {
-    private const int MaxFrames = 30;
+    private const int MaxFrames = 50;
     private const int ContextLines = 5;
     private const int MaxMessageLength = 2000;
     private const int MaxSourceBytes = 512 * 1024;
@@ -14,9 +14,12 @@ internal static class BugTrackPayloadBuilder
         Exception exception,
         RequestSnapshot? context,
         BugTrackOptions options,
-        string? contentRoot)
+        string? contentRoot,
+        BugTrackScope? scope = null)
     {
+        scope ??= BugTrackScopeStore.Current;
         var frames = BuildFrames(exception, contentRoot);
+        AppendInnerFrames(exception, contentRoot, frames);
         var origin = frames.FirstOrDefault(frame => !string.IsNullOrEmpty(frame.Filename)) ?? frames.FirstOrDefault();
         var function = origin?.Function;
 
@@ -24,9 +27,36 @@ internal static class BugTrackPayloadBuilder
             ? "production"
             : options.Environment.Trim();
 
+        var extra = new Dictionary<string, object?>();
+        if (origin != null)
+        {
+            extra["error_file_details"] = new Dictionary<string, object?>
+            {
+                ["error_file"] = origin.Filename,
+                ["error_line"] = origin.LineNumber,
+                ["pre_context"] = origin.PreContext,
+                ["context_line"] = origin.ContextLine,
+                ["post_context"] = origin.PostContext,
+            };
+        }
+
+        var inners = DescribeInners(exception);
+        if (inners.Count > 0)
+            extra["inner_exceptions"] = inners;
+        foreach (var pair in scope.Extra)
+            extra[pair.Key] = pair.Value;
+
+        var tags = new Dictionary<string, string>(scope.Tags, StringComparer.Ordinal);
+        var trace = context?.Trace ?? scope.Transaction;
+        if (trace != null && !tags.ContainsKey("trace_id"))
+            tags["trace_id"] = trace.TraceId;
+
+        var user = scope.User?.ToIngest() ?? context?.User;
+        var breadcrumbs = scope.SnapshotBreadcrumbs();
+
         return new IngestEvent
         {
-            EventId = Guid.NewGuid().ToString("D"),
+            EventId = BugTrackIds.EventId(),
             Level = IsFatal(exception) ? "fatal" : "error",
             Environment = environment,
             Platform = "csharp",
@@ -34,7 +64,8 @@ internal static class BugTrackPayloadBuilder
             Release = BlankToNull(options.Release),
             Culprit = function,
             Timestamp = DateTime.UtcNow.ToString("o"),
-            Transaction = context?.Transaction,
+            Transaction = FirstText(context?.Transaction, trace?.Name ?? ""),
+            TraceId = trace?.TraceId,
             ServerName = Environment.MachineName,
             Exception = new IngestException
             {
@@ -45,9 +76,10 @@ internal static class BugTrackPayloadBuilder
                 Function = function,
             },
             Stacktrace = frames.Count > 0 ? frames : null,
+            Breadcrumbs = breadcrumbs.Count > 0 ? breadcrumbs : null,
             Request = context?.Request,
             Response = ResponseOf(exception, context),
-            User = context?.User,
+            User = user,
             Runtime = new IngestRuntime
             {
                 Name = FirstText(context?.RuntimeName, BugTrackHost.RuntimeName),
@@ -55,23 +87,36 @@ internal static class BugTrackPayloadBuilder
                 OsName = FirstText(context?.OsName, BugTrackHost.OsName),
                 Framework = FirstText(context?.FrameworkName, BugTrackHost.FrameworkName),
             },
-            Extra = origin == null ? null : new IngestExtra
-            {
-                ErrorFileDetails = new IngestErrorFile
-                {
-                    ErrorFile = origin.Filename,
-                    ErrorLine = origin.LineNumber,
-                    PreContext = origin.PreContext,
-                    ContextLine = origin.ContextLine,
-                    PostContext = origin.PostContext,
-                },
-            },
+            Tags = tags.Count > 0 ? tags : null,
+            Extra = extra.Count > 0 ? extra : null,
             Sdk = new IngestSdk
             {
                 Name = BugTrack.SdkName,
                 Version = BugTrack.Version,
             },
         };
+    }
+
+    public static IngestEvent BuildMessage(
+        string message,
+        string level,
+        RequestSnapshot? context,
+        BugTrackOptions options,
+        BugTrackScope? scope = null)
+    {
+        var synthetic = new Exception(message);
+        var payload = Build(synthetic, context, options, null, scope);
+        payload.Exception = new IngestException
+        {
+            Type = "Message",
+            Message = MessageOf(synthetic),
+        };
+        payload.Level = string.IsNullOrWhiteSpace(level) ? "info" : level.Trim().ToLowerInvariant();
+        payload.Stacktrace = null;
+        payload.Culprit = null;
+        if (payload.Extra != null)
+            payload.Extra.Remove("error_file_details");
+        return payload;
     }
 
     internal static int? ExceptionStatus(Exception exception)
@@ -125,7 +170,6 @@ internal static class BugTrackPayloadBuilder
     {
         var frames = new List<IngestFrame>();
         var trace = new StackTrace(exception, fNeedFileInfo: true);
-
         var traced = trace.GetFrames();
         if (traced == null)
             return frames;
@@ -139,27 +183,79 @@ internal static class BugTrackPayloadBuilder
             if (method == null || IsNoise(method))
                 continue;
 
-            var file = frame.GetFileName() ?? "";
-            var line = frame.GetFileLineNumber();
-            var relative = Relative(file, contentRoot);
-            var className = FormatClass(method);
-
-            var dto = new IngestFrame
-            {
-                Filename = BlankToNull(relative),
-                Function = FormatFunction(method),
-                ClassName = className,
-                LineNumber = line,
-                InApp = IsInApp(relative, className),
-            };
-
-            AddSourceContext(dto, file, line);
-            frames.Add(dto);
+            frames.Add(ToFrame(frame, method, contentRoot));
             if (frames.Count >= MaxFrames)
                 break;
         }
 
         return frames;
+    }
+
+    private static void AppendInnerFrames(Exception exception, string? contentRoot, List<IngestFrame> frames)
+    {
+        foreach (var inner in EnumerateInners(exception))
+        {
+            if (frames.Count >= MaxFrames)
+                return;
+            foreach (var frame in BuildFrames(inner, contentRoot))
+            {
+                frames.Add(frame);
+                if (frames.Count >= MaxFrames)
+                    return;
+            }
+        }
+    }
+
+    private static List<Dictionary<string, object?>> DescribeInners(Exception exception)
+    {
+        var list = new List<Dictionary<string, object?>>();
+        foreach (var inner in EnumerateInners(exception))
+        {
+            list.Add(new Dictionary<string, object?>
+            {
+                ["type"] = inner.GetType().FullName ?? inner.GetType().Name,
+                ["message"] = MessageOf(inner),
+            });
+            if (list.Count >= 8)
+                break;
+        }
+
+        return list;
+    }
+
+    internal static IEnumerable<Exception> EnumerateInners(Exception exception)
+    {
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.Flatten().InnerExceptions)
+                yield return inner;
+            yield break;
+        }
+
+        var current = exception.InnerException;
+        while (current != null)
+        {
+            yield return current;
+            current = current.InnerException;
+        }
+    }
+
+    private static IngestFrame ToFrame(StackFrame frame, MethodBase method, string? contentRoot)
+    {
+        var file = frame.GetFileName() ?? "";
+        var line = frame.GetFileLineNumber();
+        var relative = Relative(file, contentRoot);
+        var className = FormatClass(method);
+        var dto = new IngestFrame
+        {
+            Filename = BlankToNull(relative),
+            Function = FormatFunction(method),
+            ClassName = className,
+            LineNumber = line,
+            InApp = IsInApp(relative, className),
+        };
+        AddSourceContext(dto, file, line);
+        return dto;
     }
 
     private static bool IsNoise(MethodBase method)

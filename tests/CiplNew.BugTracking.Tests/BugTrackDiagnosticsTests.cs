@@ -18,13 +18,17 @@ public class BugTrackDiagnosticsTests
         context.Request.Host = new HostString("shop.local");
         context.Request.Path = "/checkout";
 
+        var reporter = new BugTrackReporter(Options(), handler);
         var middleware = new BugTrackMiddleware(_ => Task.CompletedTask);
-        await middleware.InvokeAsync(context, new BugTrackReporter(Options(), handler));
+        await middleware.InvokeAsync(context, reporter);
+        reporter.Flush(TimeSpan.FromSeconds(2));
         Assert.Empty(handler.Bodies);
 
+        BugTrack.Bind(reporter);
         BugTrackExceptionDiagnostics.OnEvent(
             "Microsoft.AspNetCore.Diagnostics.UnhandledException",
             new { httpContext = context, exception });
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("shown on the error page", handler.Bodies[0], StringComparison.Ordinal);
@@ -48,6 +52,7 @@ public class BugTrackDiagnosticsTests
         BugTrackExceptionDiagnostics.OnEvent(
             "Microsoft.AspNetCore.Diagnostics.HandledException",
             new { httpContext = context, exception });
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
     }
@@ -67,6 +72,7 @@ public class BugTrackDiagnosticsTests
                 new { httpContext = new DefaultHttpContext(), exception });
         }
 
+        BugTrack.Flush(TimeSpan.FromSeconds(2));
         Assert.Contains(handler.Bodies, body => body.Contains("from the listener", StringComparison.Ordinal));
     }
 
@@ -81,7 +87,9 @@ public class BugTrackDiagnosticsTests
         try
         {
             using var handler = new RecordingHandler();
-            new BugTrackReporter(Options(), handler).Report(new InvalidOperationException("logged"));
+            var reporter = new BugTrackReporter(Options(), handler);
+            reporter.Report(new InvalidOperationException("logged"));
+            reporter.Flush(TimeSpan.FromSeconds(2));
 
             var text = writer.ToString();
             Assert.Contains("exception observed: System.InvalidOperationException", text, StringComparison.Ordinal);
@@ -114,6 +122,7 @@ public class BugTrackDiagnosticsTests
             "state",
             exception,
             (_, _) => "logged by the host");
+        BugTrack.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("logged by the host", handler.Bodies[0], StringComparison.Ordinal);
@@ -127,6 +136,7 @@ public class BugTrackDiagnosticsTests
 
         BugTrackBrowser.NotifyBrowserError("Unhandled exception rendering component: boom", "System.InvalidOperationException: boom");
         BugTrackBrowser.NotifyBrowserError("Unhandled exception rendering component: boom", "System.InvalidOperationException: boom");
+        BugTrack.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("boom", handler.Bodies[0], StringComparison.Ordinal);
@@ -138,6 +148,7 @@ public class BugTrackDiagnosticsTests
         Url = "https://appradar.colanapps.in/api/v1/ingest",
         Key = "btk_pre_secret",
         Environment = "staging",
+        BackgroundSend = false,
     };
 
     private sealed class RecordingHandler : HttpMessageHandler

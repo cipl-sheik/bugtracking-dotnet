@@ -37,4 +37,34 @@ internal static class BugTrackEndpoint
 
         return url;
     }
+
+    public static string BatchUrl(string ingestUrl)
+    {
+        var url = (ingestUrl ?? "").TrimEnd('/');
+        if (url.EndsWith("/ingest", StringComparison.OrdinalIgnoreCase))
+            return url + "/batch";
+        return url + "/api/v1/ingest/batch";
+    }
+
+    public static string PerformanceUrl(string ingestUrl)
+    {
+        var url = (ingestUrl ?? "").TrimEnd('/');
+        var marker = url.IndexOf("/api/v1/", StringComparison.OrdinalIgnoreCase);
+        if (marker >= 0)
+            return url.Substring(0, marker) + "/api/v1/performance/transactions";
+        return url + "/api/v1/performance/transactions";
+    }
+
+    public static string CronUrl(string ingestUrl, string token, string kind)
+    {
+        var url = (ingestUrl ?? "").TrimEnd('/');
+        var marker = url.IndexOf("/api/v1/", StringComparison.OrdinalIgnoreCase);
+        var root = marker >= 0 ? url.Substring(0, marker) : url;
+        var path = root + "/api/v1/cron/" + Uri.EscapeDataString(token ?? "");
+        if (string.Equals(kind, "start", StringComparison.OrdinalIgnoreCase))
+            return path + "/start";
+        if (string.Equals(kind, "fail", StringComparison.OrdinalIgnoreCase))
+            return path + "/fail";
+        return path;
+    }
 }

@@ -1,187 +1,198 @@
-using System.Runtime.Serialization;
-
 namespace CiplNew.BugTracking;
 
-[DataContract]
 internal sealed class IngestEvent
 {
-    [DataMember(Name = "event_id", EmitDefaultValue = false)]
     public string? EventId { get; set; }
-
-    [DataMember(Name = "level", EmitDefaultValue = false)]
     public string? Level { get; set; }
-
-    [DataMember(Name = "environment", EmitDefaultValue = false)]
     public string? Environment { get; set; }
-
-    [DataMember(Name = "platform", EmitDefaultValue = false)]
     public string? Platform { get; set; }
-
-    [DataMember(Name = "framework", EmitDefaultValue = false)]
     public string? Framework { get; set; }
-
-    [DataMember(Name = "release", EmitDefaultValue = false)]
     public string? Release { get; set; }
-
-    [DataMember(Name = "culprit", EmitDefaultValue = false)]
     public string? Culprit { get; set; }
-
-    [DataMember(Name = "timestamp", EmitDefaultValue = false)]
     public string? Timestamp { get; set; }
-
-    [DataMember(Name = "transaction", EmitDefaultValue = false)]
     public string? Transaction { get; set; }
-
-    [DataMember(Name = "server_name", EmitDefaultValue = false)]
+    public string? TraceId { get; set; }
     public string? ServerName { get; set; }
-
-    [DataMember(Name = "exception", EmitDefaultValue = false)]
     public IngestException? Exception { get; set; }
-
-    [DataMember(Name = "stacktrace", EmitDefaultValue = false)]
     public List<IngestFrame>? Stacktrace { get; set; }
-
-    [DataMember(Name = "request", EmitDefaultValue = false)]
+    public List<Dictionary<string, object?>>? Breadcrumbs { get; set; }
     public IngestRequest? Request { get; set; }
-
-    [DataMember(Name = "response", EmitDefaultValue = false)]
     public IngestResponse? Response { get; set; }
-
-    [DataMember(Name = "user", EmitDefaultValue = false)]
     public IngestUser? User { get; set; }
-
-    [DataMember(Name = "runtime", EmitDefaultValue = false)]
     public IngestRuntime? Runtime { get; set; }
-
-    [DataMember(Name = "extra", EmitDefaultValue = false)]
-    public IngestExtra? Extra { get; set; }
-
-    [DataMember(Name = "sdk", EmitDefaultValue = false)]
+    public Dictionary<string, string>? Tags { get; set; }
+    public Dictionary<string, object?>? Extra { get; set; }
     public IngestSdk? Sdk { get; set; }
+
+    internal Dictionary<string, object?> ToPayload()
+    {
+        var payload = new Dictionary<string, object?>();
+        Add(payload, "event_id", EventId);
+        Add(payload, "level", Level);
+        Add(payload, "environment", Environment);
+        Add(payload, "platform", Platform);
+        Add(payload, "framework", Framework);
+        Add(payload, "release", Release);
+        Add(payload, "culprit", Culprit);
+        Add(payload, "timestamp", Timestamp);
+        Add(payload, "transaction", Transaction);
+        Add(payload, "trace_id", TraceId);
+        Add(payload, "server_name", ServerName);
+        if (Exception != null)
+        {
+            var error = new Dictionary<string, object?>();
+            Add(error, "type", Exception.Type);
+            Add(error, "message", Exception.Message);
+            Add(error, "file", Exception.File);
+            if (Exception.Line is > 0)
+                error["line"] = Exception.Line.Value;
+            Add(error, "function", Exception.Function);
+            payload["exception"] = error;
+        }
+
+        if (Stacktrace != null && Stacktrace.Count > 0)
+        {
+            var frames = new List<Dictionary<string, object?>>(Stacktrace.Count);
+            foreach (var frame in Stacktrace)
+            {
+                var item = new Dictionary<string, object?>
+                {
+                    ["lineno"] = frame.LineNumber,
+                    ["in_app"] = frame.InApp,
+                };
+                Add(item, "filename", frame.Filename);
+                Add(item, "function", frame.Function);
+                Add(item, "class", frame.ClassName);
+                Add(item, "context_line", frame.ContextLine);
+                if (frame.PreContext != null)
+                    item["pre_context"] = frame.PreContext;
+                if (frame.PostContext != null)
+                    item["post_context"] = frame.PostContext;
+                frames.Add(item);
+            }
+
+            payload["stacktrace"] = frames;
+        }
+
+        if (Breadcrumbs != null && Breadcrumbs.Count > 0)
+            payload["breadcrumbs"] = Breadcrumbs;
+        if (Request != null)
+        {
+            var request = new Dictionary<string, object?>();
+            Add(request, "method", Request.Method);
+            Add(request, "url", Request.Url);
+            if (Request.Query != null && Request.Query.Count > 0)
+                request["query"] = Request.Query;
+            if (Request.Headers != null && Request.Headers.Count > 0)
+                request["headers"] = Request.Headers;
+            payload["request"] = request;
+        }
+
+        if (Response != null && Response.Status != null)
+            payload["response"] = new Dictionary<string, object?> { ["status"] = Response.Status.Value };
+        if (User != null)
+        {
+            var user = new Dictionary<string, object?>();
+            Add(user, "id", User.Id);
+            Add(user, "email", User.Email);
+            Add(user, "username", User.Username);
+            if (user.Count > 0)
+                payload["user"] = user;
+        }
+
+        if (Runtime != null)
+        {
+            var runtime = new Dictionary<string, object?>();
+            Add(runtime, "name", Runtime.Name);
+            Add(runtime, "version", Runtime.Version);
+            Add(runtime, "os_name", Runtime.OsName);
+            Add(runtime, "framework", Runtime.Framework);
+            payload["runtime"] = runtime;
+        }
+
+        if (Tags != null && Tags.Count > 0)
+            payload["tags"] = Tags;
+        if (Extra != null && Extra.Count > 0)
+            payload["extra"] = Extra;
+        if (Sdk != null)
+        {
+            payload["sdk"] = new Dictionary<string, object?>
+            {
+                ["name"] = Sdk.Name,
+                ["version"] = Sdk.Version,
+            };
+        }
+
+        return payload;
+    }
+
+    private static void Add(Dictionary<string, object?> payload, string key, string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+            payload[key] = value;
+    }
 }
 
-[DataContract]
 internal sealed class IngestException
 {
-    [DataMember(Name = "type", EmitDefaultValue = false)]
     public string? Type { get; set; }
-
-    [DataMember(Name = "message", EmitDefaultValue = false)]
     public string? Message { get; set; }
-
-    [DataMember(Name = "file", EmitDefaultValue = false)]
     public string? File { get; set; }
-
-    [DataMember(Name = "line", EmitDefaultValue = false)]
     public int? Line { get; set; }
-
-    [DataMember(Name = "function", EmitDefaultValue = false)]
     public string? Function { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestFrame
 {
-    [DataMember(Name = "filename", EmitDefaultValue = false)]
     public string? Filename { get; set; }
-
-    [DataMember(Name = "function", EmitDefaultValue = false)]
     public string? Function { get; set; }
-
-    [DataMember(Name = "class", EmitDefaultValue = false)]
     public string? ClassName { get; set; }
-
-    [DataMember(Name = "lineno")]
     public int LineNumber { get; set; }
-
-    [DataMember(Name = "in_app")]
     public bool InApp { get; set; }
-
-    [DataMember(Name = "context_line", EmitDefaultValue = false)]
     public string? ContextLine { get; set; }
-
-    [DataMember(Name = "pre_context", EmitDefaultValue = false)]
     public string[]? PreContext { get; set; }
-
-    [DataMember(Name = "post_context", EmitDefaultValue = false)]
     public string[]? PostContext { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestRequest
 {
-    [DataMember(Name = "method", EmitDefaultValue = false)]
     public string? Method { get; set; }
-
-    [DataMember(Name = "url", EmitDefaultValue = false)]
     public string? Url { get; set; }
+    public Dictionary<string, string>? Query { get; set; }
+    public Dictionary<string, string>? Headers { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestResponse
 {
-    [DataMember(Name = "status", EmitDefaultValue = false)]
     public int? Status { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestUser
 {
-    [DataMember(Name = "id", EmitDefaultValue = false)]
     public string? Id { get; set; }
-
-    [DataMember(Name = "email", EmitDefaultValue = false)]
     public string? Email { get; set; }
+    public string? Username { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestRuntime
 {
-    [DataMember(Name = "name", EmitDefaultValue = false)]
     public string? Name { get; set; }
-
-    [DataMember(Name = "version", EmitDefaultValue = false)]
     public string? Version { get; set; }
-
-    [DataMember(Name = "os_name", EmitDefaultValue = false)]
     public string? OsName { get; set; }
-
-    [DataMember(Name = "framework", EmitDefaultValue = false)]
     public string? Framework { get; set; }
 }
 
-[DataContract]
-internal sealed class IngestExtra
-{
-    [DataMember(Name = "error_file_details", EmitDefaultValue = false)]
-    public IngestErrorFile? ErrorFileDetails { get; set; }
-}
-
-[DataContract]
 internal sealed class IngestErrorFile
 {
-    [DataMember(Name = "error_file", EmitDefaultValue = false)]
     public string? ErrorFile { get; set; }
-
-    [DataMember(Name = "error_line")]
     public int ErrorLine { get; set; }
-
-    [DataMember(Name = "pre_context", EmitDefaultValue = false)]
     public string[]? PreContext { get; set; }
-
-    [DataMember(Name = "context_line", EmitDefaultValue = false)]
     public string? ContextLine { get; set; }
-
-    [DataMember(Name = "post_context", EmitDefaultValue = false)]
     public string[]? PostContext { get; set; }
 }
 
-[DataContract]
 internal sealed class IngestSdk
 {
-    [DataMember(Name = "name", EmitDefaultValue = false)]
     public string? Name { get; set; }
-
-    [DataMember(Name = "version", EmitDefaultValue = false)]
     public string? Version { get; set; }
 }

@@ -76,6 +76,28 @@ public sealed class BugTrackHttpModule : IHttpModule
     public void Init(HttpApplication application)
     {
         BugTrack.Initialize();
+        application.BeginRequest += (_, __) =>
+        {
+            try
+            {
+                application.Context.Items["CiplNew.BugTracking.ScopePop"] = BugTrack.PushScope();
+                var snapshot = BugTrackHost.Snapshot(application.Context);
+                if (snapshot == null)
+                    return;
+                BugTrack.AddBreadcrumb(snapshot.Transaction ?? "request", "http", "info");
+                if ((BugTrack.CurrentOptions?.TracesSampleRate ?? 0) > 0)
+                {
+                    var transaction = BugTrack.StartTransaction(snapshot.Transaction ?? "request", "http.server");
+                    transaction.SuppressAutoCapture = true;
+                    transaction.HttpMethod = snapshot.Request?.Method;
+                    snapshot.Trace = transaction;
+                    application.Context.Items["CiplNew.BugTracking.Transaction"] = transaction;
+                }
+            }
+            catch (Exception)
+            {
+            }
+        };
         application.Error += (_, __) => BugTrack.Capture(application.Server.GetLastError());
         application.EndRequest += (_, __) =>
         {
@@ -86,10 +108,23 @@ public sealed class BugTrackHttpModule : IHttpModule
                     return;
                 var status = context.Response.StatusCode;
                 var snapshot = BugTrackHost.Snapshot(context);
+                if (snapshot?.Trace != null)
+                {
+                    snapshot.Trace.HttpStatusCode = status;
+                    if (status >= 500)
+                        snapshot.Trace.SetStatus("error");
+                    snapshot.Trace.Finish();
+                    var rate = BugTrack.CurrentOptions?.TracesSampleRate ?? 0;
+                    if (rate >= 1 || (rate > 0 && new Random().NextDouble() <= rate))
+                        BugTrack.CaptureTransactionForced(snapshot.Trace);
+                }
+
                 if (snapshot?.State?.ExceptionObserved == true || context.Server.GetLastError() != null)
                     return;
                 if (status >= 400 && status <= 599)
                     BugTrack.ReportStatus(status, snapshot);
+
+                (context.Items["CiplNew.BugTracking.ScopePop"] as IDisposable)?.Dispose();
             }
             catch (Exception)
             {
@@ -148,17 +183,40 @@ internal static class BugTrackHost
                 context.Items[stateKey] = state;
             }
 
+            var headers = new List<KeyValuePair<string, string>>();
+            foreach (var key in request.Headers.AllKeys)
+            {
+                if (key == null)
+                    continue;
+                headers.Add(new KeyValuePair<string, string>(key, request.Headers[key] ?? ""));
+            }
+
+            var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in request.QueryString.AllKeys)
+            {
+                if (key == null)
+                    continue;
+                query[key] = BugTrackPii.Redact(key, request.QueryString[key]);
+            }
+
             return new RequestSnapshot
             {
                 State = state,
                 ReadResponseStatus = () => context.Response.StatusCode,
                 Transaction = method.ToUpperInvariant() + " " + url.AbsolutePath,
-                Request = new IngestRequest { Method = method, Url = url.GetLeftPart(UriPartial.Path) },
+                Request = new IngestRequest
+                {
+                    Method = method,
+                    Url = url.GetLeftPart(UriPartial.Path),
+                    Query = query.Count > 0 ? query : null,
+                    Headers = BugTrackPii.FilterMap(headers, BugTrack.CurrentOptions?.SendDefaultPii == true),
+                },
                 User = RequestSnapshot.Identify(context.User as ClaimsPrincipal),
                 Framework = Framework,
                 FrameworkName = FrameworkName,
                 RuntimeName = RuntimeName,
                 OsName = OsName,
+                Trace = context.Items["CiplNew.BugTracking.Transaction"] as BugTrackTransaction,
             };
         }
         catch (HttpException)

@@ -1,10 +1,10 @@
 # BugTrack .NET package
 
-Reports exceptions to the AppRadar ingest API (`POST /api/v1/ingest`).
+Reports exceptions, messages, breadcrumbs, and request traces to the AppRadar ingest API.
 
 ## Supported projects
 
-Install version **1.3.2** or newer. Versions 1.0.0 and 1.1.0 do not contain these builds. A .NET Core 3.1 app that restored 1.1.0 received the classic assembly, which has no ASP.NET Core middleware.
+Install version **1.5.0** or newer. Versions 1.0.0 and 1.1.0 do not contain these builds. A .NET Core 3.1 app that restored 1.1.0 received the classic assembly, which has no ASP.NET Core middleware.
 
 | Project | What you add | Starts reporting |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ If `dotnet` reports that no SDK was found, run that command with the SDK you ins
 ### ASP.NET Core 3.1 or newer
 
 ```bash
-dotnet add package CiplNew.BugTracking --version 1.3.2 --source "C:\path\to\nupkg"
+dotnet add package CiplNew.BugTracking --version 1.5.0 --source "C:\path\to\nupkg"
 ```
 
 Set the environment variables below. The package loads before `Main` and registers the middleware. You do not have to edit `Program.cs` or `Startup.cs`.
@@ -55,10 +55,13 @@ app.UseBugTracking();
   "BugTrack": {
     "Enabled": true,
     "Url": "https://appradar.colanapps.in/api/v1/ingest",
-    "Environment": "production"
+    "Environment": "production",
+    "TracesSampleRate": 1.0
   }
 }
 ```
+
+`TracesSampleRate` is `0` by default. Set it above `0` to post request duration and child HTTP spans to `/api/v1/performance/transactions`.
 
 ### ASP.NET Core 2.1 and 2.2
 
@@ -68,7 +71,7 @@ Install the same package and set `BUGTRACK_KEY`. The package runs before the app
 
 Install the package into the executable project, or into a class library that the executable references. Set `BUGTRACK_KEY`. An unhandled exception, including one from a worker or from a library, is posted without calling `BugTrack.Capture`.
 
-Caught exceptions can still be sent with `BugTrack.Capture(exception)`.
+Caught exceptions can still be sent with `BugTrack.Capture(exception)`. Messages, breadcrumbs, tags, and users can be recorded with `CaptureMessage`, `AddBreadcrumb`, `SetTag`, and `SetUser`.
 
 ### Blazor WebAssembly
 
@@ -79,10 +82,10 @@ Install the package in the client project. Unhandled .NET exceptions are reporte
 In Visual Studio, select the site as the **Default project** in Package Manager Console:
 
 ```powershell
-Install-Package CiplNew.BugTracking -Version 1.3.2 -Source "C:\path\to\nupkg"
+Install-Package CiplNew.BugTracking -Version 1.5.0 -Source "C:\path\to\nupkg"
 ```
 
-Web Site projects have no `.csproj`, so `dotnet add package` does not apply. If NuGet cannot install into the site, open `CiplNew.BugTracking.1.3.2.nupkg` as a ZIP and copy `lib/net45/CiplNew.BugTracking.dll` into the site's `Bin` folder. Replace any older assembly. ASP.NET loads that DLL and registers the reporting module. `Global.asax` is optional. This still works if you already report from `Application_Error`:
+Web Site projects have no `.csproj`, so `dotnet add package` does not apply. If NuGet cannot install into the site, open `CiplNew.BugTracking.1.5.0.nupkg` as a ZIP and copy `lib/net45/CiplNew.BugTracking.dll` into the site's `Bin` folder. Replace any older assembly. ASP.NET loads that DLL and registers the reporting module. `Global.asax` is optional. This still works if you already report from `Application_Error`:
 
 ```aspx
 <%@ Application Language="C#" %>
@@ -148,7 +151,10 @@ JSON for the Go ingest contract:
 - `stacktrace` frames with `pre_context`, `context_line`, and `post_context` when the PDB can locate the file
 - `request` method and URL without the query string
 - `user` id and email when the request is authenticated
+- `breadcrumbs`, `tags`, `trace_id`, query values with secrets redacted, and inner exceptions
 - `sdk.name` `bugtrack-dotnet`
+
+Scheduled jobs can call `BugTrackCron.Run(token, job)` to check in at `/api/v1/cron/{token}`.
 
 The same exception instance is sent once. A failed POST does not change the original error.
 
@@ -173,4 +179,4 @@ Open `http://localhost:5099/boom`. The thrown `InvalidOperationException` is pos
 For classic ASP.NET, open `samples/SampleClassicWebSite` using Visual Studio's **Open Web Site**, install the package or copy its `net45` DLL into `Bin`, and run `Boom.aspx`. Set `BUGTRACK_KEY` for the process hosting the sample.
 
 Run both test projects on Windows with `dotnet test`. On other platforms, run the ASP.NET Core test project by itself.
-After packing, run `.\tests\Test-NuGetPackage.ps1 -Package .\nupkg\CiplNew.BugTracking.1.3.2.nupkg` from Windows PowerShell to verify the package layout and precompile the classic Web Site using the packaged DLL.
+After packing, run `.\tests\Test-NuGetPackage.ps1 -Package .\nupkg\CiplNew.BugTracking.1.5.0.nupkg` from Windows PowerShell to verify the package layout and precompile the classic Web Site using the packaged DLL.

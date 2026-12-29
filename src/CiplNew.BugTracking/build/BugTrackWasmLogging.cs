@@ -33,7 +33,7 @@ internal sealed class BugTrackWasmLogger : ILogger
 
     public IDisposable BeginScope<TState>(TState state) where TState : notnull => Empty.Instance;
 
-    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
 
     public void Log<TState>(
         LogLevel logLevel,
@@ -42,6 +42,9 @@ internal sealed class BugTrackWasmLogger : ILogger
         Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
+        var message = formatter == null ? state?.ToString() : formatter(state, exception);
+        if (!string.IsNullOrWhiteSpace(message))
+            BugTrack.AddBreadcrumb(message!, "blazor", logLevel >= LogLevel.Error ? "error" : "info");
         if (exception != null && IsEnabled(logLevel))
             BugTrack.Capture(exception);
     }

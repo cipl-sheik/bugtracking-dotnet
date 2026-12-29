@@ -36,6 +36,7 @@ public class BugTrackReporterTests
         }
 
         reporter.Report(thrown, BugTrackWebHost.Snapshot(context));
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Equal("https://appradar.colanapps.in/api/v1/ingest", handler.Uris[0].ToString());
@@ -80,6 +81,7 @@ public class BugTrackReporterTests
 
         reporter.Report(exception);
         reporter.Report(exception);
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
     }
@@ -88,11 +90,14 @@ public class BugTrackReporterTests
     public void Report_skips_when_disabled_or_the_key_is_missing()
     {
         using var disabled = new RecordingHandler();
-        Reporter(disabled, enabled: false).Report(new InvalidOperationException("x"));
+        var disabledReporter = Reporter(disabled, enabled: false);
+        disabledReporter.Report(new InvalidOperationException("x"));
+        disabledReporter.Flush(TimeSpan.FromSeconds(2));
 
         using var missingKey = new RecordingHandler();
-        new BugTrackReporter(new BugTrackOptions { Enabled = true, Key = "  " }, missingKey)
-            .Report(new InvalidOperationException("x"));
+        var missing = new BugTrackReporter(new BugTrackOptions { Enabled = true, Key = "  ", BackgroundSend = false }, missingKey);
+        missing.Report(new InvalidOperationException("x"));
+        missing.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Empty(disabled.Bodies);
         Assert.Empty(missingKey.Bodies);
@@ -110,6 +115,7 @@ public class BugTrackReporterTests
         reporter.Report(new OperationCanceledException(), BugTrackWebHost.Snapshot(context));
         reporter.Report(new InvalidOperationException("kept"));
         reporter.Report(new ServerException());
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Equal(3, handler.Bodies.Count);
         Assert.Contains("missing", handler.Bodies[0], StringComparison.Ordinal);
@@ -129,7 +135,9 @@ public class BugTrackReporterTests
             return Task.CompletedTask;
         });
 
-        await middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler));
+        var reporter = Reporter(handler);
+        await middleware.InvokeAsync(new DefaultHttpContext(), reporter);
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("\"status\":403", handler.Bodies[0], StringComparison.Ordinal);
@@ -145,7 +153,9 @@ public class BugTrackReporterTests
             return Task.CompletedTask;
         });
 
-        await middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler));
+        var reporter = Reporter(handler);
+        await middleware.InvokeAsync(new DefaultHttpContext(), reporter);
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Empty(handler.Bodies);
     }
@@ -159,6 +169,7 @@ public class BugTrackReporterTests
         var reporter = new BugTrackReporter(options, handler);
 
         reporter.Report(new InvalidOperationException("skip"));
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Empty(handler.Bodies);
     }
@@ -169,6 +180,7 @@ public class BugTrackReporterTests
         var reporter = new BugTrackReporter(Options(), new ThrowingHandler());
 
         reporter.Report(new InvalidOperationException("boom"));
+        reporter.Flush(TimeSpan.FromSeconds(2));
     }
 
     [Fact]
@@ -178,6 +190,7 @@ public class BugTrackReporterTests
         BugTrack.Bind(Reporter(handler));
 
         BugTrack.Capture(new InvalidOperationException("manual"));
+        BugTrack.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("manual", handler.Bodies[0], StringComparison.Ordinal);
@@ -189,8 +202,10 @@ public class BugTrackReporterTests
         using var handler = new RecordingHandler();
         var middleware = new BugTrackMiddleware(_ => throw new InvalidOperationException("escaped"));
 
+        var reporter = Reporter(handler);
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler)));
+            middleware.InvokeAsync(new DefaultHttpContext(), reporter));
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Equal("escaped", thrown.Message);
         Assert.Single(handler.Bodies);
@@ -209,7 +224,9 @@ public class BugTrackReporterTests
             return Task.CompletedTask;
         });
 
-        await middleware.InvokeAsync(new DefaultHttpContext(), Reporter(handler));
+        var reporter = Reporter(handler);
+        await middleware.InvokeAsync(new DefaultHttpContext(), reporter);
+        reporter.Flush(TimeSpan.FromSeconds(2));
 
         Assert.Single(handler.Bodies);
         Assert.Contains("handled", handler.Bodies[0], StringComparison.Ordinal);
@@ -224,6 +241,7 @@ public class BugTrackReporterTests
         Url = "https://appradar.colanapps.in/api/v1/ingest",
         Key = "btk_pre_secret",
         Environment = "staging",
+        BackgroundSend = false,
     };
 
     private sealed class NotFoundException : Exception
